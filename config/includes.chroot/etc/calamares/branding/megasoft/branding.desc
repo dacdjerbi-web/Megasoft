@@ -1,0 +1,10 @@
+componentName: Megasoft OS
+welcomeStyle: sidebar
+productName: Megasoft OS
+shortProductName: Megasoft
+version: "1.0"
+shortVersion: "1.0"
+versionedName: Megasoft OS 1.0
+bootloaderEntryName: Megasoft OS
+productUrl: https://megasoft.example/
+showSupportUrl: false

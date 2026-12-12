@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Megasoft OS — hors ligne</title>
+    <style>
+      :root { font: 16px/1.6 system-ui, sans-serif; color: #eef2ff; background: #101827; }
+      body { box-sizing: border-box; max-width: 760px; margin: 0 auto; padding: 10vh 2rem; }
+      h1 { font-size: clamp(2.5rem, 8vw, 4rem); line-height: 1.1; }
+      .card { margin-top: 2rem; padding: 1.5rem; border: 1px solid #34445e; border-radius: 1rem; background: #182438; }
+      code { color: #a5f3fc; }
+      li { margin: .4rem 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>MEGASOFT OS</p>
+      <h1>Vous êtes hors ligne.</h1>
+      <p>Cette page restera ouverte et Megasoft se lancera automatiquement dès que le réseau et le site seront accessibles.</p>
+      <section class="card" aria-labelledby="help-title">
+        <h2 id="help-title">Dépannage réseau</h2>
+        <p>Ouvrez un terminal avec <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd>, puis utilisez :</p>
+        <ul>
+          <li><code>nmcli device status</code> — état des interfaces réseau</li>
+          <li><code>ip address</code> — configuration réseau</li>
+          <li><code>ping 1.1.1.1</code> — test de connectivité</li>
+          <li><code>nano</code> — éditeur de texte</li>
+        </ul>
+        <p>Le navigateur basculera automatiquement vers Megasoft dès que le site sera de nouveau joignable.</p>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+url="$(sed -n '1{s/[[:space:]]*$//;p;}' /etc/megasoft/kiosk-url)"
+case "$url" in
+    https://*|http://*) ;;
+    *)
+        echo "Invalid Megasoft kiosk URL in /etc/megasoft/kiosk-url." >&2
+        exit 1
+        ;;
+esac
+
+set -- --kiosk --no-first-run --disable-infobars --disable-session-crashed-bubble
+
+if curl --fail --silent --show-error --max-time 5 "$url" --output /dev/null 2>/dev/null; then
+    exec chromium "$@" "$url"
+fi
+
+chromium "$@" "file:///usr/share/megasoft/offline.html" &
+offline_browser_pid=$!
+
+while ! curl --fail --silent --show-error --max-time 5 "$url" --output /dev/null 2>/dev/null; do
+    sleep 5
+done
+
+kill -TERM "$offline_browser_pid"
+if wait "$offline_browser_pid"; then
+    :
+fi
+
+exec chromium "$@" "$url"
