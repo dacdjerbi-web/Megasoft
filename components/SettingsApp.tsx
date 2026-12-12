@@ -341,7 +341,6 @@ export default function SettingsApp({
                   onChange={(checked) => updateSystemSettings({ glassmorphism: checked })}
                 />
               </div>
-              {systemMessage && <p className="settings-error" role="alert">{systemMessage}</p>}
               <div className="settings-section-heading notification-settings-heading">
                 <h2>Sons et notifications</h2>
                 <p>Personnalisez les alertes du système.</p>
@@ -412,7 +411,12 @@ export default function SettingsApp({
                 <span><strong>Délai avant verrouillage</strong><small>Le décompte redémarre à chaque activité.</small></span>
                 <select
                   id="settings-auto-lock"
-                  onChange={(event) => updateSystemSettings({ autoLock: event.target.value as SystemSettings["autoLock"] })}
+                  onChange={(event) => {
+                    const delay = event.currentTarget.value;
+                    if (delay === "never" || delay === "1" || delay === "5") {
+                      updateSystemSettings({ autoLock: delay });
+                    }
+                  }}
                   value={systemSettings.autoLock}
                 >
                   <option value="never">Jamais</option>
