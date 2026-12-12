@@ -991,8 +991,8 @@ function MegasoftDesktop() {
     const availableWidth = manager?.clientWidth ?? Math.max(320, window.innerWidth - 180);
     const availableHeight = manager?.clientHeight ?? Math.max(240, window.innerHeight - 100);
     const isMaximized = window.matchMedia("(max-width: 900px)").matches;
-    const width = Math.min(820, availableWidth);
-    const height = Math.min(560, availableHeight);
+    const width = Math.min(896, Math.floor(availableWidth * 0.9));
+    const height = Math.min(660, Math.floor(availableHeight * 0.75));
     setWindows((current) => {
       const zIndex = Math.max(0, ...current.map((item) => item.zIndex)) + 1;
       const existing = current.find((item) => item.id === appId);
@@ -1808,7 +1808,7 @@ function MegasoftDesktop() {
 
   return (
     <div
-      className={`desktop-shell os-shell${systemSettings.glassmorphism ? "" : " glass-disabled"}`}
+      className={`desktop-shell os-shell fixed inset-0 flex h-dvh w-full flex-col overflow-hidden bg-[#1C1B22] text-white${systemSettings.glassmorphism ? "" : " glass-disabled"}`}
       style={{
         backgroundImage: wallpaperImage,
         backgroundSize: wallpaperMode === "abstract" ? undefined : "cover",
@@ -1817,7 +1817,7 @@ function MegasoftDesktop() {
       }}
     >
       <main
-        className="os-desktop-area"
+        className="os-desktop-area fixed inset-x-0 top-0 bottom-14"
         onClick={(event) => {
           if (longPressTriggered.current) {
             longPressTriggered.current = false;
@@ -1847,7 +1847,7 @@ function MegasoftDesktop() {
         )}
         <nav
           aria-label="Applications du bureau"
-          className={`desktop-icons icon-size-${systemSettings.desktopIconSize}`}
+          className={`desktop-icons absolute left-3 top-3 z-20 flex flex-col items-stretch icon-size-${systemSettings.desktopIconSize}`}
           key={desktopRefreshVersion}
         >
           {(["ai", "store", "studio", "docs", "sheets", "files"] as AppId[]).map((appId) => {
@@ -1889,13 +1889,13 @@ function MegasoftDesktop() {
               <section
                 aria-hidden={!isActive || isMinimized}
                 aria-label={`${title} — fenêtre`}
-                className={`app-window${isActive ? " is-active" : ""}${isMaximized ? " is-maximized" : ""}`}
+                className={`app-window absolute z-30 flex h-[75vh] w-[90vw] max-w-4xl flex-col overflow-hidden${isActive ? " is-active" : ""}${isMaximized ? " is-maximized inset-3 h-auto w-auto" : ""}`}
                 key={windowId}
                 onPointerDown={() => focusWindow(windowId)}
                 style={{
                   zIndex: windowState.zIndex,
-                  top: isMaximized ? 0 : windowState.y,
-                  left: isMaximized ? 0 : windowState.x,
+                  top: isMaximized ? undefined : windowState.y,
+                  left: isMaximized ? undefined : windowState.x,
                   width: isMaximized ? undefined : windowState.width,
                   height: isMaximized ? undefined : windowState.height,
                 }}
@@ -2023,7 +2023,7 @@ function MegasoftDesktop() {
         </section>
       )}
 
-      <footer className="os-taskbar">
+      <footer className="os-taskbar fixed bottom-0 inset-x-0 h-14 z-40 flex items-center justify-center">
         <div className="taskbar-centered-group">
           <button aria-expanded={startMenuOpen} aria-label="Ouvrir le menu Démarrer" className={`taskbar-start-button${startMenuOpen ? " active" : ""}`} onClick={() => { setStartMenuOpen((open) => !open); setControlCenterOpen(false); }} type="button"><MegasoftLogo compact /></button>
           <button aria-label="Rechercher avec Megasoft AI" className="taskbar-ai-button" onClick={() => openApp("ai")} title="Rechercher avec Megasoft AI" type="button"><Search size={17} /><span>IA</span></button>

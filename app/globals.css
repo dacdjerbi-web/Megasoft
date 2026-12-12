@@ -1818,7 +1818,7 @@ textarea:focus-visible {
 
 .os-desktop-area {
   position: absolute;
-  inset: 0 0 72px;
+  inset: 0 0 56px;
   overflow: hidden;
 }
 
@@ -1882,8 +1882,9 @@ textarea:focus-visible {
 .app-window {
   position: absolute;
   display: flex;
-  width: min(920px, calc(100% - 24px));
-  height: min(660px, calc(100% - 24px));
+  width: min(90vw, 896px);
+  max-width: 896px;
+  height: min(75vh, 660px);
   flex-direction: column;
   overflow: hidden;
   border: 1px solid #3A3944;
@@ -2013,13 +2014,13 @@ textarea:focus-visible {
 }
 
 .os-taskbar {
-  position: absolute;
-  z-index: 12;
+  position: fixed;
+  z-index: 40;
   right: 0;
   bottom: 0;
   left: 0;
   display: flex;
-  height: 72px;
+  height: 56px;
   align-items: center;
   justify-content: center;
   padding: 0 16px;
@@ -2173,7 +2174,7 @@ textarea:focus-visible {
 .quick-control-center {
   position: absolute;
   z-index: 20;
-  bottom: 82px;
+  bottom: 66px;
   border: 1px solid #ffffff24;
   border-radius: 20px;
   background: #201f27d9;
@@ -2587,7 +2588,7 @@ textarea:focus-visible {
 
 @media (max-width: 560px) {
   .os-taskbar {
-    height: 64px;
+    height: 56px;
     padding: 0 5px;
   }
 
@@ -2645,7 +2646,7 @@ textarea:focus-visible {
   }
 
   .os-start-menu {
-    bottom: 70px;
+    bottom: 66px;
     padding: 14px;
   }
 
@@ -2655,7 +2656,7 @@ textarea:focus-visible {
 
   .quick-control-center {
     right: 7px;
-    bottom: 70px;
+    bottom: 66px;
   }
 }
 
