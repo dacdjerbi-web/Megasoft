@@ -5,10 +5,95 @@ export const WALLPAPER_MODE_STORAGE_KEY = "megasoft-wallpaper-mode";
 export const CUSTOM_WALLPAPER_STORAGE_KEY = "megasoft-custom-wallpaper";
 export const DAILY_LANDSCAPE_SELECTION_STORAGE_KEY = "megasoft-daily-landscape-selection";
 export const FILES_STORAGE_KEY = "megasoft-files";
+export const SYSTEM_SETTINGS_STORAGE_KEY = "megasoft-system-settings";
 
 const WALLPAPER_CHANGE_EVENT = "megasoft-wallpaper-change";
 const FILES_CHANGE_EVENT = "megasoft-files-change";
+const SYSTEM_SETTINGS_CHANGE_EVENT = "megasoft-system-settings-change";
 const STORAGE_UNAVAILABLE = "__megasoft-storage-unavailable__";
+
+export type DesktopIconSize = "small" | "normal" | "large";
+export type AutoLockDelay = "never" | "1" | "5";
+
+export type SystemSettings = {
+  brightness: number;
+  nightLight: boolean;
+  desktopIconSize: DesktopIconSize;
+  glassmorphism: boolean;
+  systemSounds: boolean;
+  doNotDisturb: boolean;
+  autoLock: AutoLockDelay;
+  wifiEnabled: boolean;
+  airplaneMode: boolean;
+};
+
+export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
+  brightness: 100,
+  nightLight: false,
+  desktopIconSize: "normal",
+  glassmorphism: true,
+  systemSounds: true,
+  doNotDisturb: false,
+  autoLock: "never",
+  wifiEnabled: true,
+  airplaneMode: false,
+};
+
+export function parseSystemSettings(raw: string | null): SystemSettings {
+  if (!raw) return DEFAULT_SYSTEM_SETTINGS;
+  try {
+    const saved: unknown = JSON.parse(raw);
+    if (!saved || typeof saved !== "object") return DEFAULT_SYSTEM_SETTINGS;
+    const values = saved as Partial<SystemSettings>;
+    return {
+      brightness: typeof values.brightness === "number" && Number.isFinite(values.brightness)
+        ? Math.min(100, Math.max(40, Math.round(values.brightness)))
+        : DEFAULT_SYSTEM_SETTINGS.brightness,
+      nightLight: typeof values.nightLight === "boolean" ? values.nightLight : DEFAULT_SYSTEM_SETTINGS.nightLight,
+      desktopIconSize: values.desktopIconSize === "small" || values.desktopIconSize === "large"
+        ? values.desktopIconSize
+        : "normal",
+      glassmorphism: typeof values.glassmorphism === "boolean" ? values.glassmorphism : DEFAULT_SYSTEM_SETTINGS.glassmorphism,
+      systemSounds: typeof values.systemSounds === "boolean" ? values.systemSounds : DEFAULT_SYSTEM_SETTINGS.systemSounds,
+      doNotDisturb: typeof values.doNotDisturb === "boolean" ? values.doNotDisturb : DEFAULT_SYSTEM_SETTINGS.doNotDisturb,
+      autoLock: values.autoLock === "1" || values.autoLock === "5" ? values.autoLock : "never",
+      wifiEnabled: typeof values.wifiEnabled === "boolean" ? values.wifiEnabled : DEFAULT_SYSTEM_SETTINGS.wifiEnabled,
+      airplaneMode: typeof values.airplaneMode === "boolean" ? values.airplaneMode : DEFAULT_SYSTEM_SETTINGS.airplaneMode,
+    };
+  } catch {
+    return DEFAULT_SYSTEM_SETTINGS;
+  }
+}
+
+export function subscribeToSystemSettings(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(SYSTEM_SETTINGS_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(SYSTEM_SETTINGS_CHANGE_EVENT, onChange);
+  };
+}
+
+export function getSystemSettingsSnapshot() {
+  try {
+    return JSON.stringify(parseSystemSettings(window.localStorage.getItem(SYSTEM_SETTINGS_STORAGE_KEY)));
+  } catch {
+    return JSON.stringify(DEFAULT_SYSTEM_SETTINGS);
+  }
+}
+
+export function getServerSystemSettingsSnapshot() {
+  return JSON.stringify(DEFAULT_SYSTEM_SETTINGS);
+}
+
+export function saveSystemSettings(patch: Partial<SystemSettings>) {
+  const nextSettings = {
+    ...parseSystemSettings(window.localStorage.getItem(SYSTEM_SETTINGS_STORAGE_KEY)),
+    ...patch,
+  };
+  window.localStorage.setItem(SYSTEM_SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));
+  window.dispatchEvent(new Event(SYSTEM_SETTINGS_CHANGE_EVENT));
+}
 
 export const wallpaperChoices = [
   {

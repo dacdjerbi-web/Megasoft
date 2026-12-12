@@ -6,8 +6,12 @@ import {
   ImagePlus,
   Info,
   LockKeyhole,
+  Moon,
   Palette,
+  RotateCcw,
   ShieldCheck,
+  SlidersHorizontal,
+  Volume2,
   UserRound,
   Upload,
   Wifi,
@@ -19,6 +23,7 @@ import {
   type WallpaperMode,
   type WallpaperId,
   type WorldLandscape,
+  type SystemSettings,
   wallpaperChoices,
 } from "@/components/osStorage";
 
@@ -30,7 +35,10 @@ type SettingsAppProps = {
   onWallpaperChange: (wallpaper: WallpaperId) => boolean;
   onWallpaperModeChange: (mode: WallpaperMode) => boolean;
   onCustomWallpaperChange: (imageData: string) => boolean;
+  onSystemSettingsChange: (patch: Partial<SystemSettings>) => boolean;
+  onFactoryReset: () => boolean;
   onNextLandscape: () => void;
+  systemSettings: SystemSettings;
   userName: string;
   wallpaper: WallpaperId;
   wallpaperMode: WallpaperMode;
@@ -65,7 +73,10 @@ export default function SettingsApp({
   onWallpaperChange,
   onWallpaperModeChange,
   onCustomWallpaperChange,
+  onSystemSettingsChange,
+  onFactoryReset,
   onNextLandscape,
+  systemSettings,
   userName,
   wallpaper,
   wallpaperMode,
@@ -79,6 +90,15 @@ export default function SettingsApp({
   const [isSavingPin, setIsSavingPin] = useState(false);
   const [battery, setBattery] = useState<BatteryState>({ status: "loading" });
   const [wallpaperMessage, setWallpaperMessage] = useState("");
+  const [systemMessage, setSystemMessage] = useState("");
+
+  function updateSystemSettings(patch: Partial<SystemSettings>) {
+    setSystemMessage(
+      onSystemSettingsChange(patch)
+        ? ""
+        : "Impossible d’enregistrer ce réglage sur cet appareil.",
+    );
+  }
 
   useEffect(() => {
     let disposed = false;
@@ -262,6 +282,66 @@ export default function SettingsApp({
               )}
               {wallpaperMessage && <p className="settings-feedback" role="status">{wallpaperMessage}</p>}
               {error && <p className="settings-error" role="alert">{error}</p>}
+              <div className="settings-section-heading system-settings-heading">
+                <h2>Apparence et affichage</h2>
+                <p>Les changements sont appliqués immédiatement à tout le bureau.</p>
+              </div>
+              <div className="system-settings-list">
+                <div className="system-setting-card">
+                  <label className="system-setting-label" htmlFor="settings-brightness">
+                    <span className="system-setting-icon"><Zap size={17} /></span>
+                    <span><strong>Luminosité logicielle</strong><small>Réglez la luminosité de l’ensemble de l’écran.</small></span>
+                    <strong className="system-setting-value">{systemSettings.brightness}%</strong>
+                  </label>
+                  <input
+                    className="system-setting-range"
+                    id="settings-brightness"
+                    max="100"
+                    min="40"
+                    onChange={(event) => updateSystemSettings({ brightness: Number(event.target.value) })}
+                    type="range"
+                    value={systemSettings.brightness}
+                  />
+                </div>
+                <SystemSettingToggle
+                  checked={systemSettings.nightLight}
+                  description="Applique une teinte chaude à tout l’écran."
+                  icon={<Moon size={17} />}
+                  label="Lumière nocturne"
+                  onChange={(checked) => updateSystemSettings({ nightLight: checked })}
+                />
+                <div className="system-setting-card">
+                  <div className="system-setting-label">
+                    <span className="system-setting-icon"><SlidersHorizontal size={17} /></span>
+                    <span><strong>Taille des icônes du bureau</strong><small>Choisissez la taille des raccourcis.</small></span>
+                  </div>
+                  <div aria-label="Taille des icônes du bureau" className="settings-segmented-control" role="group">
+                    {([
+                      ["small", "Petite"],
+                      ["normal", "Normale"],
+                      ["large", "Grande"],
+                    ] as const).map(([size, label]) => (
+                      <button
+                        aria-pressed={systemSettings.desktopIconSize === size}
+                        className={systemSettings.desktopIconSize === size ? "selected" : ""}
+                        key={size}
+                        onClick={() => updateSystemSettings({ desktopIconSize: size })}
+                        type="button"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <SystemSettingToggle
+                  checked={systemSettings.glassmorphism}
+                  description="Transparence et flou des fenêtres et menus."
+                  icon={<Palette size={17} />}
+                  label="Effet de flou (Glassmorphism)"
+                  onChange={(checked) => updateSystemSettings({ glassmorphism: checked })}
+                />
+              </div>
+              {systemMessage && <p className="settings-error" role="alert">{systemMessage}</p>}
             </>
           )}
 
@@ -302,6 +382,40 @@ export default function SettingsApp({
                   </button>
                 </div>
               </form>
+              <div className="settings-section-heading account-security-heading">
+                <h2>Verrouillage automatique</h2>
+                <p>Verrouillez Megasoft après une période d’inactivité.</p>
+              </div>
+              <label className="system-setting-card auto-lock-setting" htmlFor="settings-auto-lock">
+                <span className="system-setting-icon"><LockKeyhole size={17} /></span>
+                <span><strong>Délai avant verrouillage</strong><small>Le décompte redémarre à chaque activité.</small></span>
+                <select
+                  id="settings-auto-lock"
+                  onChange={(event) => updateSystemSettings({ autoLock: event.target.value as SystemSettings["autoLock"] })}
+                  value={systemSettings.autoLock}
+                >
+                  <option value="never">Jamais</option>
+                  <option value="1">1 min</option>
+                  <option value="5">5 min</option>
+                </select>
+              </label>
+              <div className="settings-danger-zone">
+                <div>
+                  <strong>Réinitialiser Megasoft</strong>
+                  <small>Efface les préférences, fichiers, applications et identifiants locaux.</small>
+                </div>
+                <button
+                  className="settings-reset-button"
+                  onClick={() => {
+                    if (!window.confirm("Réinitialiser Megasoft ? Tous les fichiers, préférences et identifiants Megasoft enregistrés sur cet appareil seront supprimés.")) return;
+                    if (!onFactoryReset()) setSystemMessage("Impossible de réinitialiser Megasoft sur cet appareil.");
+                  }}
+                  type="button"
+                >
+                  <RotateCcw size={15} /> Remise à zéro d’usine
+                </button>
+              </div>
+              {systemMessage && <p className="settings-error" role="alert">{systemMessage}</p>}
               {accountMessage && <p className="settings-feedback" role="status">{accountMessage}</p>}
               {error && <p className="settings-error" role="alert">{error}</p>}
             </>
@@ -335,11 +449,63 @@ export default function SettingsApp({
                   {battery.status === "ready" && <span className="battery-level">{battery.level}%</span>}
                 </div>
               </div>
+              <div className="settings-section-heading notification-settings-heading">
+                <h2>Sons et notifications</h2>
+                <p>Personnalisez les alertes du système.</p>
+              </div>
+              <div className="system-settings-list">
+                <SystemSettingToggle
+                  checked={systemSettings.systemSounds}
+                  description="Petit son à l’ouverture, au verrouillage et aux alertes."
+                  icon={<Volume2 size={17} />}
+                  label="Sons système"
+                  onChange={(checked) => updateSystemSettings({ systemSounds: checked })}
+                />
+                <SystemSettingToggle
+                  checked={systemSettings.doNotDisturb}
+                  description="Masque les notifications temporaires."
+                  icon={<ShieldCheck size={17} />}
+                  label="Ne pas déranger"
+                  onChange={(checked) => updateSystemSettings({ doNotDisturb: checked })}
+                />
+              </div>
+              {systemMessage && <p className="settings-error" role="alert">{systemMessage}</p>}
               <p className="about-privacy-note"><ShieldCheck size={15} /> Les préférences sont conservées localement dans votre navigateur.</p>
             </>
           )}
         </section>
       </div>
+    </div>
+  );
+}
+
+function SystemSettingToggle({
+  checked,
+  description,
+  icon,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  description: string;
+  icon: ReactNode;
+  label: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="system-setting-card system-setting-toggle-row">
+      <span className="system-setting-icon">{icon}</span>
+      <span className="system-setting-copy"><strong>{label}</strong><small>{description}</small></span>
+      <button
+        aria-checked={checked}
+        aria-label={label}
+        className={`settings-switch${checked ? " on" : ""}`}
+        onClick={() => onChange(!checked)}
+        role="switch"
+        type="button"
+      >
+        <span />
+      </button>
     </div>
   );
 }
