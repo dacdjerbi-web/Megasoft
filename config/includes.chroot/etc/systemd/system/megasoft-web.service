@@ -1,0 +1,25 @@
+[Unit]
+Description=Megasoft OS local Next.js workspace
+After=network.target
+
+[Service]
+Type=simple
+User=1000
+Group=1000
+WorkingDirectory=/opt/megasoft
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3000
+EnvironmentFile=-/etc/megasoft/megasoft.env
+ExecStartPre=+/usr/bin/install -d -o 1000 -g 1000 -m 0750 /opt/megasoft/.next/cache
+ExecStart=/usr/local/lib/megasoft-node/bin/node /opt/megasoft/server.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/megasoft/.next/cache
+
+[Install]
+WantedBy=multi-user.target

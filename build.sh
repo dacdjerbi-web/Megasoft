@@ -11,6 +11,16 @@ if ! command -v lb >/dev/null 2>&1; then
     exit 1
 fi
 
+if [ ! -f config/includes.chroot/opt/megasoft/server.js ]; then
+    echo "The standalone Next.js app is missing. Run npm run build and ./scripts/prepare-live-app.sh first." >&2
+    exit 1
+fi
+
+if [ ! -x config/includes.chroot/usr/local/lib/megasoft-node/bin/node ]; then
+    echo "The offline Node.js runtime is missing. Run ./scripts/prepare-live-app.sh first." >&2
+    exit 1
+fi
+
 lb config \
     --mode debian \
     --distribution bookworm \

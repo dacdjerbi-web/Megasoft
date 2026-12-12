@@ -17,18 +17,18 @@
   <body>
     <main>
       <p>MEGASOFT OS</p>
-      <h1>Vous êtes hors ligne.</h1>
-      <p>Cette page restera ouverte et Megasoft se lancera automatiquement dès que le réseau et le site seront accessibles.</p>
+      <h1>Megasoft démarre.</h1>
+      <p>Le bureau local s’ouvrira automatiquement dès que son serveur sera prêt. Aucun accès à Internet n’est nécessaire pour ouvrir les outils intégrés.</p>
       <section class="card" aria-labelledby="help-title">
-        <h2 id="help-title">Dépannage réseau</h2>
+        <h2 id="help-title">Outils locaux</h2>
         <p>Ouvrez un terminal avec <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd>, puis utilisez :</p>
         <ul>
           <li><code>nmcli device status</code> — état des interfaces réseau</li>
           <li><code>ip address</code> — configuration réseau</li>
-          <li><code>ping 1.1.1.1</code> — test de connectivité</li>
+          <li><code>ping 127.0.0.1</code> — test local de connectivité</li>
           <li><code>nano</code> — éditeur de texte</li>
         </ul>
-        <p>Le navigateur basculera automatiquement vers Megasoft dès que le site sera de nouveau joignable.</p>
+        <p>Le navigateur vérifie régulièrement si le serveur local est prêt.</p>
       </section>
     </main>
   </body>

@@ -8,6 +8,7 @@ openbox
 chromium
 network-manager
 pulseaudio
+ca-certificates
 lightdm
 lightdm-gtk-greeter
 calamares

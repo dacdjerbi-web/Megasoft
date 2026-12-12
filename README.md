@@ -1,47 +1,63 @@
 # Megasoft OS
 
-Megasoft OS is a Debian Live-Build image for 64-bit PCs. It boots into an Openbox
-kiosk session, opens the Megasoft web experience when reachable, and includes
-Calamares for installation.
+Megasoft OS combines a touch-friendly Next.js workspace with a Debian
+Live-Build image for amd64 PCs. The live desktop starts a local Next.js server
+and opens it in Chromium at `http://127.0.0.1:3000`; the workspace itself does
+not need an internet connection.
 
-## Build the ISO locally
+## Web workspace
 
-On Debian or Ubuntu, install `live-build` and build as root:
+Install dependencies and run the development server:
 
 ```sh
+npm ci
+npm run dev
+```
+
+Megasoft AI uses the server-only `GROQ_API_KEY` environment variable. Set it in
+your local server environment (for example in `.env.local`) before starting
+Next.js. The key is never sent to client-side code.
+
+AI requests need an internet connection and a Groq key; the other workspace
+tools remain local. The web terminal is a safe simulation with an allowlist of
+demonstration commands, not a way to execute arbitrary commands on the host.
+Docs can be printed to PDF, Sheets exports CSV, and Studio previews code inside
+a sandboxed frame. Settings manages the wallpaper and local user PIN; Files
+keeps saved documents, spreadsheets, and Studio projects in browser storage
+for reopening or download. Start-menu restart and shutdown are simulated UI
+states and do not power off the host computer.
+
+## Build the bootable ISO locally
+
+Use Node.js 22, build the standalone Next.js app, and prepare its verified
+offline Node.js runtime before running Live-Build:
+
+```sh
+npm ci
+npm run build
+./scripts/prepare-live-app.sh
 sudo apt-get update
 sudo apt-get install --yes live-build
 sudo ./build.sh
 ```
 
-The resulting hybrid image is `megasoft-os-amd64.hybrid.iso`. It can be written
-to a USB drive with Rufus or BalenaEtcher. Writing an image erases the selected
-USB drive, so verify the target device before proceeding.
+The build produces `megasoft-os-amd64.hybrid.iso`. The bundled server listens
+only on loopback; Chromium opens it in kiosk mode. The ISO does not contain a
+Groq key. To enable AI on an installed system, provide `GROQ_API_KEY` in
+`/etc/megasoft/megasoft.env` and restart `megasoft-web.service`. Keep that file
+root-readable only and never commit it.
 
-Before building a production image, replace the example URL in
-`config/includes.chroot/etc/megasoft/kiosk-url` with the HTTPS URL of the
-Megasoft web interface. When that URL cannot be reached, the local offline page
-is shown and the browser switches to Megasoft automatically once it responds.
-The Openbox session also provides a terminal and basic network tools. When
-installing to disk, create the initial account as `megasoft` to match LightDM's
-automatic-login configuration.
+The live session automatically logs in as `megasoft`. Calamares is included
+with a live-filesystem installation sequence; choose `megasoft` as the account
+name so it matches the LightDM autologin setting.
 
 ## Build with GitHub Actions
 
-Run **Build Megasoft OS ISO** from the Actions tab with **Run workflow**. The
-ISO is uploaded as the `megasoft-os-amd64` workflow artifact. To publish it in
-a GitHub Release as well, provide a new release tag (for example `v1.0.0`) in
-the optional `release_tag` input. The workflow needs repository contents-write
-permission to create that release.
+Run **Build Megasoft OS ISO** in the Actions tab. The workflow installs Node.js
+22, runs `npm ci` and `npm run build`, packages the Next.js app and checksummed
+Node.js runtime into the live filesystem, then creates the ISO. Download
+`megasoft-os-amd64.hybrid.iso` from the `megasoft-os-amd64` artifact. Supplying
+a new `release_tag` also publishes the ISO to a GitHub Release.
 
-The desktop is configured for passwordless automatic login. This is convenient
-for a dedicated kiosk but is not a security boundary; do not use that account
-for sensitive or multi-user machines.
-
-## Web project
-
-The repository also contains a Next.js web application. Run it locally with:
-
-```sh
-npm run dev
-```
+Writing the ISO to a USB drive erases that drive. Verify the selected device
+before using Rufus, BalenaEtcher, or another imaging tool.

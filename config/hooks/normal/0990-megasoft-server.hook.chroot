@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+mkdir -p /etc/systemd/system/multi-user.target.wants
+ln -sfn ../megasoft-web.service /etc/systemd/system/multi-user.target.wants/megasoft-web.service
+install -d -o 1000 -g 1000 -m 0750 /opt/megasoft/.next/cache
