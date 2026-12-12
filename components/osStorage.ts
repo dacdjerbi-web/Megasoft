@@ -1,6 +1,9 @@
 export const USER_NAME_STORAGE_KEY = "megasoft-user-name";
 export const LOCK_CREDENTIAL_STORAGE_KEY = "megasoft-lock-credential";
 export const WALLPAPER_STORAGE_KEY = "megasoft-wallpaper";
+export const WALLPAPER_MODE_STORAGE_KEY = "megasoft-wallpaper-mode";
+export const CUSTOM_WALLPAPER_STORAGE_KEY = "megasoft-custom-wallpaper";
+export const DAILY_LANDSCAPE_SELECTION_STORAGE_KEY = "megasoft-daily-landscape-selection";
 export const FILES_STORAGE_KEY = "megasoft-files";
 
 const WALLPAPER_CHANGE_EVENT = "megasoft-wallpaper-change";
@@ -31,6 +34,211 @@ export const wallpaperChoices = [
 ] as const;
 
 export type WallpaperId = (typeof wallpaperChoices)[number]["id"];
+export type WallpaperMode = "daily" | "custom" | "abstract";
+
+export const worldLandscapes = [
+  {
+    id: "myvatn-iceland",
+    place: "Lac Mývatn",
+    country: "Islande",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/039_Northern_lights_over_M%C3%BDvatn_%28Iceland%29_Photo_by_Giles_Laurent.jpg/1920px-039_Northern_lights_over_M%C3%BDvatn_%28Iceland%29_Photo_by_Giles_Laurent.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:039_Northern_lights_over_M%C3%BDvatn_(Iceland)_Photo_by_Giles_Laurent.jpg",
+    author: "Giles Laurent",
+    license: "CC BY-SA 4.0",
+  },
+  {
+    id: "fuji-japan",
+    place: "Mont Fuji, depuis Ōwakudani",
+    country: "Japon",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/1920px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg",
+    author: "Suicasmo",
+    license: "CC BY-SA 4.0",
+  },
+  {
+    id: "etretat-france",
+    place: "Falaises d’Étretat",
+    country: "France",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Vue_d%27%C3%89tretat.jpg/1920px-Vue_d%27%C3%89tretat.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:Vue_d%27%C3%89tretat.jpg",
+    author: "Jörg Braukmann",
+    license: "CC BY-SA 4.0",
+  },
+  {
+    id: "erg-chebbi-morocco",
+    place: "Dunes de l’Erg Chebbi, Sahara",
+    country: "Maroc",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Erg_Chebbi_sunset.jpg/1920px-Erg_Chebbi_sunset.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:Erg_Chebbi_sunset.jpg",
+    author: "Thomas Fuhrmann",
+    license: "CC BY-SA 4.0",
+  },
+  {
+    id: "geirangerfjord-norway",
+    place: "Geirangerfjord",
+    country: "Norvège",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Geirangerfjord_.jpg/1920px-Geirangerfjord_.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:Geirangerfjord_.jpg",
+    author: "Andreas Trepte",
+    license: "CC BY-SA 2.5",
+  },
+  {
+    id: "grand-canyon-usa",
+    place: "Grand Canyon, Arizona",
+    country: "États-Unis",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Canyon_River_Tree_%28165872763%29.jpeg/1920px-Canyon_River_Tree_%28165872763%29.jpeg",
+    source: "https://commons.wikimedia.org/wiki/File:Canyon_River_Tree_(165872763).jpeg",
+    author: "Lennart Sikkema",
+    license: "CC BY 3.0",
+  },
+  {
+    id: "machu-picchu-peru",
+    place: "Machu Picchu",
+    country: "Pérou",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/Machu_Picchu%2C_2023_%28012%29.jpg/1920px-Machu_Picchu%2C_2023_%28012%29.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:Machu_Picchu,_2023_(012).jpg",
+    author: "Draceane",
+    license: "CC BY-SA 4.0",
+  },
+  {
+    id: "taj-mahal-india",
+    place: "Taj Mahal, Agra",
+    country: "Inde",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/Taj_Mahal_%28Edited%29.jpeg/1920px-Taj_Mahal_%28Edited%29.jpeg",
+    source: "https://commons.wikimedia.org/wiki/File:Taj_Mahal_(Edited).jpeg",
+    author: "Yann, retouché par Jim Carter",
+    license: "CC BY-SA 4.0",
+  },
+  {
+    id: "great-barrier-reef-australia",
+    place: "Grande Barrière de corail",
+    country: "Australie",
+    image: "https://upload.wikimedia.org/wikipedia/commons/4/4f/ISS-45_StoryOfWater%2C_Great_Barrier_Reef%2C_Australia.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:ISS-45_StoryOfWater,_Great_Barrier_Reef,_Australia.jpg",
+    author: "NASA / Kjell Lindgren",
+    license: "Domaine public",
+  },
+  {
+    id: "moraine-lake-canada",
+    place: "Lac Moraine, Alberta",
+    country: "Canada",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Moraine_Lake_17092005.jpg/1920px-Moraine_Lake_17092005.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:Moraine_Lake_17092005.jpg",
+    author: "Gorgo",
+    license: "Domaine public",
+  },
+  {
+    id: "iguazu-brazil",
+    place: "Chutes d’Iguaçu",
+    country: "Brésil",
+    image: "https://upload.wikimedia.org/wikipedia/commons/9/91/Aerial_Foz_de_Igua%C3%A7u_26_Nov_2005.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:Aerial_Foz_de_Igua%C3%A7u_26_Nov_2005.jpg",
+    author: "Mario Roberto Durán Ortiz",
+    license: "CC BY-SA 4.0",
+  },
+  {
+    id: "dolomites-italy",
+    place: "Dolomites, Cortina d’Ampezzo",
+    country: "Italie",
+    image: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Faloria_Cortina_d%27Ampezzo_10.jpg/1920px-Faloria_Cortina_d%27Ampezzo_10.jpg",
+    source: "https://commons.wikimedia.org/wiki/File:Faloria_Cortina_d%27Ampezzo_10.jpg",
+    author: "Kallerna",
+    license: "CC BY-SA 4.0",
+  },
+] as const;
+
+export type WorldLandscape = (typeof worldLandscapes)[number];
+
+const DAY_MS = 86_400_000;
+let observedUtcDay = Math.floor(Date.now() / DAY_MS);
+
+export function getUtcDaySnapshot() {
+  return observedUtcDay;
+}
+
+export function getServerUtcDaySnapshot() {
+  return 0;
+}
+
+export function subscribeToUtcDay(onChange: () => void) {
+  const timer = window.setInterval(() => {
+    const nextDay = Math.floor(Date.now() / DAY_MS);
+    if (nextDay !== observedUtcDay) {
+      observedUtcDay = nextDay;
+      onChange();
+    }
+  }, 60_000);
+  return () => window.clearInterval(timer);
+}
+
+export function dailyLandscapeIndex(day: number, storedSelection: string) {
+  const [storedDay, storedIndex] = storedSelection.split(":").map(Number);
+  if (
+    Number.isInteger(storedDay)
+    && storedDay === day
+    && Number.isInteger(storedIndex)
+    && storedIndex >= 0
+    && storedIndex < worldLandscapes.length
+  ) {
+    return storedIndex;
+  }
+  return Math.floor(day) % worldLandscapes.length;
+}
+
+export function getWallpaperModeSnapshot(): WallpaperMode {
+  try {
+    const savedMode = window.localStorage.getItem(WALLPAPER_MODE_STORAGE_KEY);
+    if (savedMode === "daily" || savedMode === "custom" || savedMode === "abstract") return savedMode;
+    return window.localStorage.getItem(CUSTOM_WALLPAPER_STORAGE_KEY) ? "custom" : "daily";
+  } catch {
+    return "daily";
+  }
+}
+
+export function getServerWallpaperModeSnapshot(): WallpaperMode {
+  return "daily";
+}
+
+export function saveWallpaperMode(mode: WallpaperMode) {
+  window.localStorage.setItem(WALLPAPER_MODE_STORAGE_KEY, mode);
+  window.dispatchEvent(new Event(WALLPAPER_CHANGE_EVENT));
+}
+
+export function getCustomWallpaperSnapshot() {
+  try {
+    return window.localStorage.getItem(CUSTOM_WALLPAPER_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function getServerCustomWallpaperSnapshot() {
+  return "";
+}
+
+export function saveCustomWallpaper(imageData: string) {
+  window.localStorage.setItem(CUSTOM_WALLPAPER_STORAGE_KEY, imageData);
+  window.localStorage.setItem(WALLPAPER_MODE_STORAGE_KEY, "custom");
+  window.dispatchEvent(new Event(WALLPAPER_CHANGE_EVENT));
+}
+
+export function getDailyLandscapeSelectionSnapshot() {
+  try {
+    return window.localStorage.getItem(DAILY_LANDSCAPE_SELECTION_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function getServerDailyLandscapeSelectionSnapshot() {
+  return "";
+}
+
+export function saveDailyLandscapeSelection(day: number, index: number) {
+  const safeIndex = ((index % worldLandscapes.length) + worldLandscapes.length) % worldLandscapes.length;
+  window.localStorage.setItem(DAILY_LANDSCAPE_SELECTION_STORAGE_KEY, `${day}:${safeIndex}`);
+  window.dispatchEvent(new Event(WALLPAPER_CHANGE_EVENT));
+}
 
 export type DocumentFile = {
   id: string;

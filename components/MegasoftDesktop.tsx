@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowRight,
   ArrowUp,
+  BatteryFull,
   Check,
   ChevronDown,
   Code2,
@@ -15,10 +16,13 @@ import {
   Home,
   LayoutGrid,
   LockKeyhole,
+  MapPin,
+  Maximize2,
   MessageSquare,
   MoreHorizontal,
+  Minus,
+  Minimize2,
   PanelRight,
-  Pencil,
   Plus,
   Power,
   RotateCw,
@@ -27,6 +31,8 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Store,
+  Sun,
   Table2,
   Terminal,
   Wifi,
@@ -36,6 +42,7 @@ import {
 } from "lucide-react";
 import {
   type FormEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
   useMemo,
@@ -47,29 +54,72 @@ import MegasoftLogo from "@/components/MegasoftLogo";
 import FilesApp from "@/components/FilesApp";
 import LockScreen from "@/components/LockScreen";
 import SettingsApp from "@/components/SettingsApp";
+import StoreApp, { type MiniApp } from "@/components/StoreApp";
 import {
   createOsFileId,
   deleteOsFile,
+  dailyLandscapeIndex,
+  getCustomWallpaperSnapshot,
+  getDailyLandscapeSelectionSnapshot,
   getFilesSnapshot,
+  getServerCustomWallpaperSnapshot,
+  getServerDailyLandscapeSelectionSnapshot,
   getServerFilesSnapshot,
   getServerWallpaperSnapshot,
+  getServerWallpaperModeSnapshot,
+  getServerUtcDaySnapshot,
+  getWallpaperModeSnapshot,
   getWallpaperSnapshot,
+  getUtcDaySnapshot,
   parseOsFiles,
+  saveCustomWallpaper,
+  saveDailyLandscapeSelection,
   saveLockPin,
   saveOsFile,
   saveWallpaper,
+  saveWallpaperMode,
   subscribeToFiles,
   subscribeToWallpaper,
+  subscribeToUtcDay,
   wallpaperChoices,
+  worldLandscapes,
   type DocumentFile,
   type OsFile,
   type SheetFile,
   type StudioFile,
   type WallpaperId,
+  type WallpaperMode,
   USER_NAME_STORAGE_KEY,
 } from "@/components/osStorage";
 
-type AppId = "home" | "ai" | "docs" | "sheets" | "studio" | "chat" | "terminal" | "files" | "settings";
+type AppId = "home" | "ai" | "docs" | "sheets" | "studio" | "chat" | "terminal" | "files" | "settings" | "store";
+type WindowId = AppId | `mini:${string}`;
+type WindowState = {
+  id: WindowId;
+  appId: WindowId;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  isMaximized: boolean;
+  isMinimized: boolean;
+  zIndex: number;
+};
+type WindowDragSession = {
+  id: WindowId;
+  pointerId: number;
+  offsetX: number;
+  offsetY: number;
+};
+type WindowResizeSession = {
+  id: WindowId;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  width: number;
+  height: number;
+};
 type MessageRole = "user" | "assistant";
 type ChatMessage = {
   id: string;
@@ -168,8 +218,18 @@ const apps: AppDefinition[] = [
     icon: Settings,
     color: "slate",
   },
+  {
+    id: "store",
+    label: "Megasoft Store",
+    shortLabel: "Store",
+    description: "Découvrez et installez des applications",
+    icon: Store,
+    color: "green",
+  },
 ];
 
+const INSTALLED_APPS_STORAGE_KEY = "megasoft-installed-apps";
+const INSTALLED_APPS_CHANGE_EVENT = "megasoft-installed-apps-change";
 const DEFAULT_DOCUMENT_ID = "welcome-document";
 const DEFAULT_STUDIO_ID = "welcome-studio";
 const DEFAULT_SHEET_ID = "welcome-sheet";
@@ -208,6 +268,44 @@ const DEFAULT_SHEET: SheetFile = {
 
 function currentTimestamp() {
   return Date.now();
+}
+
+function subscribeToInstalledApps(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(INSTALLED_APPS_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(INSTALLED_APPS_CHANGE_EVENT, onChange);
+  };
+}
+
+function getInstalledAppsSnapshot() {
+  try {
+    return window.localStorage.getItem(INSTALLED_APPS_STORAGE_KEY) || "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function getServerInstalledAppsSnapshot() {
+  return "[]";
+}
+
+function parseInstalledApps(raw: string | null): MiniApp[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((app): app is MiniApp =>
+      typeof app === "object" && app !== null &&
+      typeof app.id === "string" && typeof app.name === "string" &&
+      (app.category === "Outils" || app.category === "Jeux" || app.category === "Études") &&
+      typeof app.icon === "string" && typeof app.description === "string" &&
+      typeof app.creator === "string",
+    );
+  } catch {
+    return [];
+  }
 }
 
 const PROFILE_CHANGE_EVENT = "megasoft-profile-change";
@@ -411,9 +509,11 @@ function Conversation({
 }
 
 function HomeWorkspace({
+  installedApps,
   onOpen,
   onPrompt,
 }: {
+  installedApps: MiniApp[];
   onOpen: (app: AppId) => void;
   onPrompt: (prompt: string) => void;
 }) {
@@ -477,7 +577,7 @@ function HomeWorkspace({
       <section className="apps-section">
         <div className="section-heading">
           <div><h2>Votre espace de travail</h2><p>Tout ce qu’il vous faut, à portée de main.</p></div>
-          <span className="app-count"><LayoutGrid size={15} /> {featuredApps.length} applications</span>
+          <span className="app-count"><LayoutGrid size={15} /> {featuredApps.length + installedApps.length} applications</span>
         </div>
         <div className="app-grid">
           {featuredApps.map((app) => (
@@ -492,6 +592,13 @@ function HomeWorkspace({
               <span className="app-card-description">{app.description}</span>
               <ArrowRight aria-hidden="true" className="app-card-arrow" size={16} />
             </button>
+          ))}
+          {installedApps.map((app) => (
+            <article className="app-card" key={app.id}>
+              <span aria-hidden="true" className="app-icon app-icon-green app-icon-large">{app.icon}</span>
+              <span className="app-card-name">{app.name}</span>
+              <span className="app-card-description">{app.category} · par {app.creator}</span>
+            </article>
           ))}
         </div>
       </section>
@@ -598,9 +705,18 @@ function TerminalWorkspace() {
 }
 
 function MegasoftDesktop() {
-  const [activeApp, setActiveApp] = useState<AppId>("home");
+  const [windows, setWindows] = useState<WindowState[]>([
+    { id: "home", appId: "home", title: "Accueil", x: 0, y: 0, width: 820, height: 560, isMaximized: true, isMinimized: false, zIndex: 1 },
+  ]);
+  const [activeWindowId, setActiveWindowId] = useState<WindowId | null>("home");
   const [startMenuOpen, setStartMenuOpen] = useState(false);
+  const [controlCenterOpen, setControlCenterOpen] = useState(false);
+  const [brightness, setBrightness] = useState(100);
+  const [secureMode, setSecureMode] = useState(false);
   const [locked, setLocked] = useState(true);
+  const windowManagerRef = useRef<HTMLDivElement>(null);
+  const dragSession = useRef<WindowDragSession | null>(null);
+  const resizeSession = useRef<WindowResizeSession | null>(null);
   const userName = useSyncExternalStore(
     subscribeToUserName,
     getUserNameSnapshot,
@@ -613,12 +729,47 @@ function MegasoftDesktop() {
   );
   const fileStore = useMemo(() => parseOsFiles(rawFiles), [rawFiles]);
   const files = fileStore.files;
+  const rawInstalledApps = useSyncExternalStore(
+    subscribeToInstalledApps,
+    getInstalledAppsSnapshot,
+    getServerInstalledAppsSnapshot,
+  );
+  const installedApps = useMemo(() => parseInstalledApps(rawInstalledApps), [rawInstalledApps]);
   const wallpaperId = useSyncExternalStore(
     subscribeToWallpaper,
     getWallpaperSnapshot,
     getServerWallpaperSnapshot,
   );
+  const wallpaperMode = useSyncExternalStore(
+    subscribeToWallpaper,
+    getWallpaperModeSnapshot,
+    getServerWallpaperModeSnapshot,
+  );
+  const customWallpaper = useSyncExternalStore(
+    subscribeToWallpaper,
+    getCustomWallpaperSnapshot,
+    getServerCustomWallpaperSnapshot,
+  );
+  const dailySelection = useSyncExternalStore(
+    subscribeToWallpaper,
+    getDailyLandscapeSelectionSnapshot,
+    getServerDailyLandscapeSelectionSnapshot,
+  );
+  const utcDay = useSyncExternalStore(
+    subscribeToUtcDay,
+    getUtcDaySnapshot,
+    getServerUtcDaySnapshot,
+  );
   const wallpaper = wallpaperChoices.find((choice) => choice.id === wallpaperId) ?? wallpaperChoices[0];
+  const dailyIndex = dailyLandscapeIndex(utcDay, dailySelection);
+  const dailyLandscape = worldLandscapes[dailyIndex];
+  const wallpaperImage = wallpaperMode === "abstract"
+    ? wallpaper.background
+    : wallpaperMode === "custom" && customWallpaper
+      ? `linear-gradient(180deg, #00000018, #00000042), url("${customWallpaper}")`
+      : `linear-gradient(180deg, #00000018, #00000042), url("${dailyLandscape.image}")`;
+  const activeWindow = windows.find((windowState) => windowState.id === activeWindowId);
+  const activeApp = activeWindow?.appId ?? "home";
   const [profileEditing, setProfileEditing] = useState(false);
   const [profileDraft, setProfileDraft] = useState("");
   const [profileError, setProfileError] = useState("");
@@ -646,6 +797,186 @@ function MegasoftDesktop() {
   const studioJs = activeStudio?.js ?? (activeStudioId === DEFAULT_STUDIO_ID ? DEFAULT_STUDIO.js : "");
   const activeSheet = files.find((file): file is SheetFile => file.kind === "sheet" && file.id === activeSheetId);
   const sheet = activeSheet?.rows ?? (activeSheetId === DEFAULT_SHEET_ID ? DEFAULT_SHEET.rows : createEmptySheet());
+
+  function openWindow(appId: WindowId, title: string) {
+    const manager = windowManagerRef.current;
+    const availableWidth = manager?.clientWidth ?? Math.max(320, window.innerWidth - 180);
+    const availableHeight = manager?.clientHeight ?? Math.max(240, window.innerHeight - 100);
+    const isMaximized = window.matchMedia("(max-width: 900px)").matches;
+    const width = Math.min(820, availableWidth);
+    const height = Math.min(560, availableHeight);
+    setWindows((current) => {
+      const zIndex = Math.max(0, ...current.map((item) => item.zIndex)) + 1;
+      const existing = current.find((item) => item.id === appId);
+      if (existing) {
+        return current.map((item) => item.id === appId
+          ? { ...item, title, isMinimized: false, zIndex }
+          : item);
+      }
+      return [...current, {
+        id: appId,
+        appId,
+        title,
+        x: isMaximized ? 0 : Math.max(0, (availableWidth - width) / 2),
+        y: isMaximized ? 0 : Math.max(0, (availableHeight - height) / 2),
+        width,
+        height,
+        isMaximized,
+        isMinimized: false,
+        zIndex,
+      }];
+    });
+    setActiveWindowId(appId);
+    setStartMenuOpen(false);
+    setControlCenterOpen(false);
+  }
+
+  function openApp(appId: AppId) {
+    const title = apps.find((app) => app.id === appId)?.label ?? "Megasoft";
+    openWindow(appId, title);
+  }
+
+  function openMiniApp(app: MiniApp) {
+    openWindow(`mini:${app.id}`, app.name);
+  }
+
+  function focusWindow(windowId: WindowId) {
+    setWindows((current) => {
+      const zIndex = Math.max(0, ...current.map((item) => item.zIndex)) + 1;
+      return current.map((item) => item.id === windowId
+        ? { ...item, isMinimized: false, zIndex }
+        : item);
+    });
+    setActiveWindowId(windowId);
+  }
+
+  function minimizeWindow(windowId: WindowId) {
+    setWindows((current) => current.map((item) => item.id === windowId
+      ? { ...item, isMinimized: true }
+      : item));
+    if (activeWindowId === windowId) {
+      const nextWindow = [...windows]
+        .filter((item) => item.id !== windowId && !item.isMinimized)
+        .sort((a, b) => b.zIndex - a.zIndex)[0];
+      setActiveWindowId(nextWindow?.id ?? null);
+    }
+  }
+
+  function toggleMaximize(windowId: WindowId) {
+    const manager = windowManagerRef.current;
+    setWindows((current) => current.map((item) => {
+      if (item.id !== windowId) return item;
+      if (item.isMaximized) {
+        const width = Math.min(820, manager?.clientWidth ?? item.width);
+        const height = Math.min(560, manager?.clientHeight ?? item.height);
+        return {
+          ...item,
+          isMaximized: false,
+          width,
+          height,
+          x: Math.max(0, ((manager?.clientWidth ?? width) - width) / 2),
+          y: Math.max(0, ((manager?.clientHeight ?? height) - height) / 2),
+        };
+      }
+      return { ...item, isMaximized: true };
+    }));
+    focusWindow(windowId);
+  }
+
+  function closeWindow(windowId: WindowId) {
+    const remaining = windows.filter((item) => item.id !== windowId);
+    setWindows(remaining);
+    if (activeWindowId === windowId) {
+      setActiveWindowId([...remaining]
+        .filter((item) => !item.isMinimized)
+        .sort((a, b) => b.zIndex - a.zIndex)[0]?.id ?? null);
+    }
+  }
+
+  function resetWindows() {
+    setWindows([{ id: "home", appId: "home", title: "Accueil", x: 0, y: 0, width: 820, height: 560, isMaximized: true, isMinimized: false, zIndex: 1 }]);
+    setActiveWindowId("home");
+  }
+
+  function startWindowDrag(event: ReactPointerEvent<HTMLElement>, windowId: WindowId) {
+    if ((event.target as HTMLElement).closest(".window-controls")) return;
+    const currentWindow = windows.find((item) => item.id === windowId);
+    const manager = windowManagerRef.current;
+    if (!currentWindow || !manager) return;
+    event.preventDefault();
+    focusWindow(windowId);
+    const managerRect = manager.getBoundingClientRect();
+    const titleRect = event.currentTarget.getBoundingClientRect();
+    const width = currentWindow.isMaximized ? Math.min(820, manager.clientWidth) : currentWindow.width;
+    const height = currentWindow.isMaximized ? Math.min(560, manager.clientHeight) : currentWindow.height;
+    const offsetX = currentWindow.isMaximized
+      ? Math.min(width - 20, Math.max(20, ((event.clientX - titleRect.left) / titleRect.width) * width))
+      : event.clientX - managerRect.left - currentWindow.x;
+    const offsetY = currentWindow.isMaximized
+      ? Math.min(23, event.clientY - titleRect.top)
+      : event.clientY - managerRect.top - currentWindow.y;
+    const minX = Math.min(0, 120 - width);
+    const x = Math.max(minX, Math.min(manager.clientWidth - 120, event.clientX - managerRect.left - offsetX));
+    const y = Math.max(0, Math.min(manager.clientHeight - 46, event.clientY - managerRect.top - offsetY));
+    if (currentWindow.isMaximized) {
+      setWindows((current) => current.map((item) => item.id === windowId
+        ? { ...item, isMaximized: false, x, y, width, height }
+        : item));
+    }
+    dragSession.current = { id: windowId, pointerId: event.pointerId, offsetX, offsetY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function startWindowResize(event: ReactPointerEvent<HTMLButtonElement>, windowState: WindowState) {
+    if (windowState.isMaximized) return;
+    event.preventDefault();
+    event.stopPropagation();
+    focusWindow(windowState.id);
+    resizeSession.current = {
+      id: windowState.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      width: windowState.width,
+      height: windowState.height,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveWindowPointer(event: ReactPointerEvent<HTMLElement>) {
+    const manager = windowManagerRef.current;
+    if (!manager) return;
+    const managerRect = manager.getBoundingClientRect();
+    const drag = dragSession.current;
+    if (drag?.pointerId === event.pointerId) {
+      const windowState = windows.find((item) => item.id === drag.id);
+      if (!windowState) return;
+      const minX = Math.min(0, 120 - windowState.width);
+      const x = Math.max(minX, Math.min(manager.clientWidth - 120, event.clientX - managerRect.left - drag.offsetX));
+      const y = Math.max(0, Math.min(manager.clientHeight - 46, event.clientY - managerRect.top - drag.offsetY));
+      setWindows((current) => current.map((item) => item.id === drag.id ? { ...item, x, y } : item));
+      return;
+    }
+    const resize = resizeSession.current;
+    if (resize?.pointerId === event.pointerId) {
+      const windowState = windows.find((item) => item.id === resize.id);
+      if (!windowState) return;
+      const maxWidth = Math.max(280, manager.clientWidth - windowState.x);
+      const maxHeight = Math.max(220, manager.clientHeight - windowState.y);
+      setWindows((current) => current.map((item) => item.id === resize.id
+        ? {
+          ...item,
+          width: Math.max(280, Math.min(maxWidth, resize.width + event.clientX - resize.startX)),
+          height: Math.max(220, Math.min(maxHeight, resize.height + event.clientY - resize.startY)),
+        }
+        : item));
+    }
+  }
+
+  function endWindowPointer(event: ReactPointerEvent<HTMLElement>) {
+    if (dragSession.current?.pointerId === event.pointerId) dragSession.current = null;
+    if (resizeSession.current?.pointerId === event.pointerId) resizeSession.current = null;
+  }
 
   function saveUserName(name: string) {
     const cleanName = name.trim();
@@ -756,13 +1087,13 @@ function MegasoftDesktop() {
     setStartMenuOpen(false);
     if (file.kind === "document") {
       setActiveDocumentId(file.id);
-      setActiveApp("docs");
+      openApp("docs");
     } else if (file.kind === "studio") {
       setActiveStudioId(file.id);
-      setActiveApp("studio");
+      openApp("studio");
     } else {
       setActiveSheetId(file.id);
-      setActiveApp("sheets");
+      openApp("sheets");
     }
   }
 
@@ -809,11 +1140,43 @@ function MegasoftDesktop() {
   function changeWallpaper(nextWallpaper: WallpaperId) {
     try {
       saveWallpaper(nextWallpaper);
+      saveWallpaperMode("abstract");
       setStorageError("");
       return true;
     } catch {
       setStorageError("Impossible d’enregistrer le fond d’écran sur cet appareil.");
       return false;
+    }
+  }
+
+  function changeWallpaperMode(mode: WallpaperMode) {
+    try {
+      saveWallpaperMode(mode);
+      setStorageError("");
+      return true;
+    } catch {
+      setStorageError("Impossible d’enregistrer le mode de fond d’écran.");
+      return false;
+    }
+  }
+
+  function changeCustomWallpaper(imageData: string) {
+    try {
+      saveCustomWallpaper(imageData);
+      setStorageError("");
+      return true;
+    } catch {
+      setStorageError("Le stockage de cet appareil ne peut pas conserver cette photo.");
+      return false;
+    }
+  }
+
+  function advanceDailyLandscape() {
+    try {
+      saveDailyLandscapeSelection(utcDay, (dailyIndex + 1) % worldLandscapes.length);
+      setStorageError("");
+    } catch {
+      setStorageError("Impossible d’enregistrer le paysage choisi.");
     }
   }
 
@@ -828,16 +1191,6 @@ function MegasoftDesktop() {
     }
   }
 
-  function restartSystem() {
-    setStartMenuOpen(false);
-    setPowerPhase("restarting");
-    powerTimer.current = window.setTimeout(() => {
-      setActiveApp("home");
-      setLocked(true);
-      setPowerPhase("running");
-    }, 2_400);
-  }
-
   function shutDownSystem() {
     setStartMenuOpen(false);
     setPowerPhase("shutting-down");
@@ -847,7 +1200,7 @@ function MegasoftDesktop() {
   function powerOnSystem() {
     setPowerPhase("starting");
     powerTimer.current = window.setTimeout(() => {
-      setActiveApp("home");
+      resetWindows();
       setLocked(true);
       setPowerPhase("running");
     }, 2_000);
@@ -885,10 +1238,26 @@ function MegasoftDesktop() {
   }, []);
 
   const currentApp = apps.find((app) => app.id === activeApp) ?? apps[0];
+  const activeMiniApp = activeApp?.startsWith("mini:")
+    ? installedApps.find((app) => app.id === activeApp.slice(5))
+    : undefined;
+  const activeWindowLabel = activeMiniApp?.name ?? currentApp.label;
   const studioPreview = useMemo(
     () => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${studioCss}</style></head><body>${studioHtml}<script>${studioJs}<\/script></body></html>`,
     [studioCss, studioHtml, studioJs],
   );
+
+  function installMiniApp(app: MiniApp) {
+    if (installedApps.some((installedApp) => installedApp.id === app.id)) return;
+    const nextInstalledApps = [...installedApps, app];
+    try {
+      window.localStorage.setItem(INSTALLED_APPS_STORAGE_KEY, JSON.stringify(nextInstalledApps));
+      window.dispatchEvent(new Event(INSTALLED_APPS_CHANGE_EVENT));
+      setStorageError("");
+    } catch {
+      setStorageError("Impossible d’installer cette application sur cet appareil.");
+    }
+  }
 
   async function askAI(
     message: string,
@@ -948,7 +1317,7 @@ function MegasoftDesktop() {
   }
 
   function sendHomePrompt(prompt: string) {
-    setActiveApp("ai");
+    openApp("ai");
     void askAI(prompt);
   }
 
@@ -980,12 +1349,16 @@ function MegasoftDesktop() {
     URL.revokeObjectURL(url);
   }
 
-  function renderWorkspace() {
-    if (activeApp === "home") {
-      return <HomeWorkspace onOpen={setActiveApp} onPrompt={sendHomePrompt} />;
+  function renderWorkspace(appId: AppId) {
+    const windowApp = apps.find((app) => app.id === appId) ?? apps[0];
+    if (appId === "home") {
+      return <HomeWorkspace installedApps={installedApps} onOpen={openApp} onPrompt={sendHomePrompt} />;
     }
-    if (activeApp === "ai" || activeApp === "chat") {
-      const app = currentApp;
+    if (appId === "store") {
+      return <StoreApp installedApps={installedApps} onInstall={installMiniApp} />;
+    }
+    if (appId === "ai" || appId === "chat") {
+      const app = windowApp;
       return (
         <div className="app-workspace chat-workspace">
           <AppHeading
@@ -996,7 +1369,7 @@ function MegasoftDesktop() {
           <Conversation
             busy={assistantBusy}
             emptyDescription="Posez une question, explorez une idée ou demandez un coup de main sur votre travail."
-            emptyTitle={activeApp === "chat" ? "Une conversation qui avance avec vous." : "Que puis-je faire pour vous ?"}
+            emptyTitle={appId === "chat" ? "Une conversation qui avance avec vous." : "Que puis-je faire pour vous ?"}
             messages={assistantMessages}
             onSend={(message) => void askAI(message)}
             placeholder="Écrivez votre message à Megasoft AI…"
@@ -1009,7 +1382,7 @@ function MegasoftDesktop() {
       return (
         <div className="app-workspace">
           <AppHeading
-            app={currentApp}
+            app={windowApp}
             action={<div className="app-heading-actions">
               <button className="secondary-button" onClick={saveDocument} type="button"><Save size={15} /> Enregistrer</button>
               <button className="secondary-button" onClick={() => window.print()} type="button"><Download size={16} /> Exporter en PDF</button>
@@ -1051,7 +1424,7 @@ function MegasoftDesktop() {
       return (
         <div className="app-workspace">
           <AppHeading
-            app={currentApp}
+            app={windowApp}
             action={
               <button className="secondary-button" onClick={exportCsv} type="button">
                 <Download size={16} /> Exporter en CSV
@@ -1096,7 +1469,7 @@ function MegasoftDesktop() {
       return (
         <div className="app-workspace studio-workspace">
           <AppHeading
-            app={currentApp}
+            app={windowApp}
             action={<div className="app-heading-actions">
               <button className="secondary-button" onClick={createStudioProject} type="button"><FilePlus2 size={15} /> Nouveau projet</button>
               <button className="secondary-button" onClick={() => updateStudioProject({})} type="button"><Save size={15} /> Enregistrer</button>
@@ -1179,20 +1552,26 @@ function MegasoftDesktop() {
     if (activeApp === "settings") {
       return (
         <SettingsApp
+          customWallpaper={customWallpaper}
+          dailyLandscape={dailyLandscape}
           error={profileError || storageError}
+          onCustomWallpaperChange={changeCustomWallpaper}
+          onNextLandscape={advanceDailyLandscape}
           onSavePin={changeLockPin}
           onSaveUserName={saveUserName}
           onWallpaperChange={changeWallpaper}
+          onWallpaperModeChange={changeWallpaperMode}
           online={online}
           userName={userName}
           wallpaper={wallpaperId}
+          wallpaperMode={wallpaperMode}
         />
       );
     }
     return (
       <div className="app-workspace terminal-app-workspace">
         <AppHeading
-          app={currentApp}
+          app={windowApp}
           action={<span className="local-badge"><span /> Session locale</span>}
         />
         <TerminalWorkspace />
@@ -1201,133 +1580,181 @@ function MegasoftDesktop() {
   }
 
   return (
-    <div className="desktop-shell" style={{ backgroundImage: wallpaper.background }}>
-      <header className="topbar">
-        <div className="topbar-brand"><MegasoftLogo compact /></div>
-        <nav aria-label="Applications ouvertes" className="app-tabs">
-          {apps.map((app) => {
-            const Icon = app.icon;
+    <div className="desktop-shell os-shell" style={{ backgroundImage: wallpaperImage, backgroundSize: wallpaperMode === "abstract" ? undefined : "cover", backgroundPosition: "center" }}>
+      <main className="os-desktop-area">
+        <div aria-hidden="true" className="desktop-brightness" style={{ opacity: (100 - brightness) / 170 }} />
+        {wallpaperMode === "daily" && (
+          <aside aria-label="Paysage du jour" className="daily-wallpaper-badge desktop-wallpaper-badge">
+            <span><MapPin size={14} /> {dailyLandscape.place}, {dailyLandscape.country}</span>
+            <button onClick={advanceDailyLandscape} type="button"><RotateCw size={13} /> Changer de paysage</button>
+          </aside>
+        )}
+        <nav aria-label="Applications du bureau" className="desktop-icons">
+          {(["ai", "store", "studio", "docs", "sheets", "files"] as AppId[]).map((appId) => {
+            const app = apps.find((item) => item.id === appId) ?? apps[0];
             return (
-              <button
-                aria-current={activeApp === app.id ? "page" : undefined}
-                className={`app-tab${activeApp === app.id ? " active" : ""}`}
-                key={app.id}
-                onClick={() => { setActiveApp(app.id); setStartMenuOpen(false); }}
-                type="button"
-              >
-                <Icon aria-hidden="true" size={15} />
-                <span>{app.shortLabel}</span>
-                {activeApp === app.id && <i className="tab-indicator" />}
+              <button className="desktop-icon" key={app.id} onClick={() => openApp(app.id)} type="button">
+                <AppIcon app={app} size="large" />
+                <span>{app.id === "files" ? "Fichiers" : app.label}</span>
               </button>
             );
           })}
+          {installedApps.map((app) => (
+            <button className="desktop-icon" key={app.id} onClick={() => openMiniApp(app)} type="button">
+              <span aria-hidden="true" className="app-icon app-icon-green app-icon-large">{app.icon}</span>
+              <span>{app.name}</span>
+            </button>
+          ))}
         </nav>
-        <div className="topbar-actions">
-          <button aria-label="Ouvrir les applications" className="topbar-icon-button" onClick={() => setStartMenuOpen((open) => !open)} type="button"><Search size={17} /></button>
-        </div>
-      </header>
 
-      <main className="desktop-workspace min-h-0 flex-1 overflow-y-auto">
-        {renderWorkspace()}
+        <div aria-label="Fenêtres des applications" className="window-manager">
+          {windows.map((windowState) => {
+            const windowId = windowState.id;
+            const miniApp = windowId.startsWith("mini:")
+              ? installedApps.find((app) => app.id === windowId.slice(5))
+              : undefined;
+            const app = apps.find((item) => item.id === windowId);
+            const Icon = app?.icon ?? Sparkles;
+            const title = miniApp?.name ?? app?.label ?? "Application";
+            const isMinimized = windowState.isMinimized;
+            const isMaximized = windowState.isMaximized;
+            const isActive = activeApp === windowId;
+            return (
+              <section
+                aria-hidden={!isActive || isMinimized}
+                aria-label={`${title} — fenêtre`}
+                className={`app-window${isActive ? " is-active" : ""}${isMaximized ? " is-maximized" : ""}`}
+                key={windowId}
+                onPointerDown={() => focusWindow(windowId)}
+                style={{
+                  zIndex: windowState.zIndex,
+                  top: isMaximized ? 0 : windowState.y,
+                  left: isMaximized ? 0 : windowState.x,
+                  width: isMaximized ? undefined : windowState.width,
+                  height: isMaximized ? undefined : windowState.height,
+                }}
+                hidden={isMinimized}
+              >
+                <header className="app-window-titlebar">
+                  <span className={`window-title-icon app-icon-${app?.color ?? "green"}`}>
+                    {miniApp ? miniApp.icon : <Icon aria-hidden="true" size={15} />}
+                  </span>
+                  <span className="window-title">{title}</span>
+                  <div className="window-controls">
+                    <button aria-label={`Réduire ${title}`} onClick={() => minimizeWindow(windowId)} title="Réduire" type="button"><Minus size={16} /></button>
+                    <button aria-label={isMaximized ? `Restaurer ${title}` : `Agrandir ${title}`} onClick={() => toggleMaximize(windowId)} title={isMaximized ? "Restaurer" : "Agrandir / Plein écran"} type="button">
+                      {isMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                    </button>
+                    <button aria-label={`Fermer ${title}`} className="window-close-button" onClick={() => closeWindow(windowId)} title="Fermer" type="button"><X size={16} /></button>
+                  </div>
+                </header>
+                <div className="app-window-content">
+                  {miniApp ? (
+                    <div className="mini-app-window">
+                      <span className="app-icon app-icon-green app-icon-large">{miniApp.icon}</span>
+                      <h1>{miniApp.name}</h1>
+                      <p>{miniApp.description}</p>
+                      <span>{miniApp.category} · par {miniApp.creator}</span>
+                      <button className="secondary-button" onClick={() => openApp("store")} type="button"><Store size={15} /> Voir dans le Store</button>
+                    </div>
+                  ) : renderWorkspace(windowId as AppId)}
+                </div>
+              </section>
+            );
+          })}
+        </div>
       </main>
 
       {startMenuOpen && (
-        <div className="start-menu">
-          <div className="start-menu-heading"><MegasoftLogo /><button aria-label="Fermer le menu" onClick={() => setStartMenuOpen(false)} type="button"><X size={16} /></button></div>
-          <div className="start-menu-search"><Search size={16} /><span>Rechercher une application</span></div>
-          <p className="start-menu-label">ÉPINGLÉES</p>
-          <div className="start-menu-grid">
-            {apps.filter((app) => app.id !== "home").map((app) => (
-              <button key={app.id} onClick={() => { setActiveApp(app.id); setStartMenuOpen(false); }} type="button">
-                <AppIcon app={app} size="small" /><span>{app.shortLabel}</span>
-              </button>
-            ))}
-          </div>
-          {profileEditing ? (
-            <form className="start-menu-profile-editor" onSubmit={saveProfile}>
-              <label className="sr-only" htmlFor="start-menu-user-name">Nom d’utilisateur</label>
-              <input
-                autoComplete="name"
-                id="start-menu-user-name"
-                maxLength={32}
-                onChange={(event) => setProfileDraft(event.target.value)}
-                value={profileDraft}
-              />
-              <button aria-label="Enregistrer le nom" type="submit"><Check size={15} /></button>
-              <button aria-label="Annuler la modification" onClick={() => { setProfileEditing(false); setProfileError(""); }} type="button"><X size={15} /></button>
-            </form>
-          ) : (
-            <div className="start-menu-footer">
-              <span><span className="user-avatar">{userName.trim().charAt(0).toLocaleUpperCase("fr-FR") || "U"}</span>{userName}</span>
-              <button
-                aria-label="Modifier le nom d’utilisateur"
-                className="start-menu-profile-button"
-                onClick={() => { setProfileDraft(userName); setProfileEditing(true); setProfileError(""); }}
-                title="Modifier le profil"
-                type="button"
-              >
-                <Pencil size={14} /> Profil
-              </button>
-              <button className="start-menu-lock-button" onClick={lockDesktop} type="button">
-                <LockKeyhole size={15} /> 🔒 Verrouiller
-              </button>
+        <section aria-label="Menu Démarrer" className="os-start-menu">
+          <div className="os-start-menu-heading"><MegasoftLogo /><button aria-label="Fermer le menu" onClick={() => setStartMenuOpen(false)} type="button"><X size={16} /></button></div>
+          <button className="os-start-search" onClick={() => openApp("ai")} type="button"><Search size={16} /><span>Rechercher avec Megasoft AI</span><Sparkles size={15} /></button>
+          <section className="start-pinned-section">
+            <div className="start-section-heading"><h2>Épinglé</h2><span>{apps.length + installedApps.length}</span></div>
+            <div className="start-pinned-grid">
+              {apps.map((app) => (
+                <button key={app.id} onClick={() => openApp(app.id)} type="button"><AppIcon app={app} size="small" /><span>{app.shortLabel}</span></button>
+              ))}
+              {installedApps.map((app) => (
+                <button key={app.id} onClick={() => openMiniApp(app)} type="button"><span className="app-icon app-icon-green app-icon-small">{app.icon}</span><span>{app.name}</span></button>
+              ))}
             </div>
-          )}
+          </section>
+          <section className="start-recent-section">
+            <div className="start-section-heading"><h2>Récents</h2><button onClick={() => openApp("files")} type="button">Tous les fichiers <ArrowRight size={13} /></button></div>
+            {files.length ? [...files].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4).map((file) => (
+              <button className="start-recent-item" key={file.id} onClick={() => openOsFile(file)} type="button">
+                <span className="recent-file-icon"><FileText size={16} /></span><span><strong>{file.name}</strong><small>{file.kind === "document" ? "Megasoft Docs" : file.kind === "sheet" ? "Megasoft Sheets" : "Megasoft Studio"}</small></span>
+                <span>{file.updatedAt ? new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit" }).format(new Date(file.updatedAt)) : "Exemple"}</span>
+              </button>
+            )) : <p className="start-recent-empty">Vos fichiers récents apparaîtront ici.</p>}
+          </section>
+          <footer className="os-start-menu-footer">
+            {profileEditing ? (
+              <form className="start-menu-profile-editor" onSubmit={saveProfile}>
+                <label className="sr-only" htmlFor="start-menu-user-name">Nom d’utilisateur</label>
+                <input autoComplete="name" id="start-menu-user-name" maxLength={32} onChange={(event) => setProfileDraft(event.target.value)} value={profileDraft} />
+                <button aria-label="Enregistrer le nom" type="submit"><Check size={15} /></button>
+                <button aria-label="Annuler la modification" onClick={() => { setProfileEditing(false); setProfileError(""); }} type="button"><X size={15} /></button>
+              </form>
+            ) : (
+              <button className="start-profile" onClick={() => { setProfileDraft(userName); setProfileEditing(true); setProfileError(""); }} type="button">
+                <span className="user-avatar">{userName.trim().charAt(0).toLocaleUpperCase("fr-FR") || "U"}</span><span>{userName}</span>
+              </button>
+            )}
+            <div className="start-footer-actions">
+              <button aria-label="Paramètres" onClick={() => openApp("settings")} title="Paramètres" type="button"><Settings size={17} /></button>
+              <button aria-label="Verrouiller" onClick={lockDesktop} title="Verrouiller" type="button"><LockKeyhole size={17} /></button>
+              <button aria-label="Éteindre" onClick={shutDownSystem} title="Éteindre" type="button"><Power size={17} /></button>
+            </div>
+          </footer>
           {profileError && <p className="start-menu-profile-error" role="alert">{profileError}</p>}
-          <div className="start-menu-power-actions">
-            <button onClick={lockDesktop} type="button"><LockKeyhole size={16} /><span>🔒 Verrouiller</span></button>
-            <button onClick={restartSystem} type="button"><RotateCw size={16} /><span>🔄 Redémarrer</span></button>
-            <button onClick={shutDownSystem} type="button"><Power size={16} /><span>⏻ Éteindre</span></button>
-          </div>
-        </div>
+        </section>
       )}
 
-      <footer className="taskbar">
-        <div className="taskbar-left">
-          <button
-            aria-expanded={startMenuOpen}
-            aria-label="Ouvrir le menu Démarrer"
-            className={`start-button${startMenuOpen ? " active" : ""}`}
-            onClick={() => setStartMenuOpen((open) => !open)}
-            type="button"
-          >
-            <MegasoftLogo compact />
-            <span>Démarrer</span>
-          </button>
-          <span className="taskbar-divider" />
-          <div className="taskbar-pinned">
-            {[apps[1], apps[2], apps[3], apps[4], apps[6]].map((app) => {
-              const Icon = app.icon;
+      {controlCenterOpen && (
+        <section aria-label="Centre de contrôle rapide" className="quick-control-center">
+          <div className="quick-control-heading"><div><strong>Centre de contrôle</strong><span>{online ? "Système prêt" : "Mode hors ligne"}</span></div><button aria-label="Fermer le centre de contrôle" onClick={() => setControlCenterOpen(false)} type="button"><X size={16} /></button></div>
+          <div className="quick-control-tiles">
+            <button className={online ? "selected" : ""} onClick={() => setOnline((current) => !current)} type="button"><Wifi size={17} /><span>Wi-Fi</span><small>{online ? "Activé" : "Désactivé"}</small></button>
+            <button className={secureMode ? "selected" : ""} onClick={() => setSecureMode((current) => !current)} type="button"><ShieldCheck size={17} /><span>Mode Sécurisé</span><small>{secureMode ? "Activé" : "Désactivé"}</small></button>
+          </div>
+          <label className="brightness-control"><Sun size={17} /><span>Luminosité</span><input aria-label="Luminosité" max="100" min="25" onChange={(event) => setBrightness(Number(event.target.value))} type="range" value={brightness} /><strong>{brightness}%</strong></label>
+          <button className="quick-settings-button" onClick={() => openApp("settings")} type="button"><Settings size={16} /> Ouvrir les Paramètres <ArrowRight size={15} /></button>
+        </section>
+      )}
+
+      <footer className="os-taskbar">
+        <div className="taskbar-centered-group">
+          <button aria-expanded={startMenuOpen} aria-label="Ouvrir le menu Démarrer" className={`taskbar-start-button${startMenuOpen ? " active" : ""}`} onClick={() => { setStartMenuOpen((open) => !open); setControlCenterOpen(false); }} type="button"><MegasoftLogo compact /></button>
+          <button aria-label="Rechercher avec Megasoft AI" className="taskbar-ai-button" onClick={() => openApp("ai")} title="Rechercher avec Megasoft AI" type="button"><Search size={17} /><span>IA</span></button>
+          <div aria-label="Applications ouvertes" className="taskbar-open-apps">
+            {windows.map((windowState) => {
+              const windowId = windowState.id;
+              const miniApp = windowId.startsWith("mini:") ? installedApps.find((app) => app.id === windowId.slice(5)) : undefined;
+              const app = apps.find((item) => item.id === windowId);
+              const Icon = app?.icon ?? Sparkles;
               return (
-                <button
-                  aria-label={`Ouvrir ${app.label}`}
-                  className={`taskbar-app${activeApp === app.id ? " active" : ""}`}
-                  key={app.id}
-                  onClick={() => { setActiveApp(app.id); setStartMenuOpen(false); }}
-                  title={app.label}
-                  type="button"
-                >
-                  <Icon size={18} />
+                <button aria-label={`Basculer vers ${miniApp?.name ?? app?.label ?? "Application"}`} aria-current={activeApp === windowId ? "page" : undefined} className={`taskbar-open-app${activeApp === windowId ? " active" : ""}${windowState.isMinimized ? " minimized" : ""}`} key={windowId} onClick={() => { focusWindow(windowId); setStartMenuOpen(false); }} title={miniApp?.name ?? app?.label} type="button">
+                  {miniApp ? <span>{miniApp.icon}</span> : <Icon size={18} />}
                 </button>
               );
             })}
           </div>
         </div>
-        <div className="taskbar-center">
-          <span className="taskbar-status"><span className={`status-dot${online ? "" : " offline"}`} />{online ? "Système prêt" : "Mode hors ligne"}</span>
-        </div>
-        <div className="taskbar-right">
-          <button aria-label={online ? "Wi-Fi connecté" : "Wi-Fi déconnecté"} className="system-tray-button" type="button">
-            <Wifi size={16} />
+        <div className="taskbar-system-area">
+          <button aria-expanded={controlCenterOpen} aria-label="Ouvrir le centre de contrôle" className="taskbar-status-button" onClick={() => { setControlCenterOpen((open) => !open); setStartMenuOpen(false); }} type="button">
+            <Wifi size={16} /><BatteryFull size={17} /><span className="taskbar-clock"><strong>{clock || "—:—"}</strong><small>{dateLabel || "—/—/——"}</small></span>
           </button>
-          <div className="taskbar-clock"><strong>{clock || "—:—"}</strong><span>{dateLabel || "—/—/——"}</span></div>
         </div>
       </footer>
-      <span className="sr-only" aria-live="polite">{currentApp.label} ouvert</span>
+      <span className="sr-only" aria-live="polite">{activeWindowLabel} ouvert</span>
       {locked && (
         <LockScreen
-          backgroundImage={wallpaper.background}
+          backgroundImage={wallpaperImage}
+          dailyLandscape={wallpaperMode === "daily" ? dailyLandscape : undefined}
           locked
+          onNextLandscape={advanceDailyLandscape}
           onUnlock={() => setLocked(false)}
           onUserNameChange={saveUserName}
           userName={userName}

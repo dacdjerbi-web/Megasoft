@@ -1,4 +1,10 @@
 import { useId } from "react";
+import { Noto_Sans } from "next/font/google";
+
+const notoSans = Noto_Sans({
+  subsets: ["latin"],
+  weight: "600",
+});
 
 type MegasoftLogoProps = {
   compact?: boolean;
@@ -29,7 +35,11 @@ export default function MegasoftLogo({ compact = false }: MegasoftLogoProps) {
           strokeLinejoin="round"
         />
       </svg>
-      {!compact && <span>Megasoft</span>}
+      {!compact && (
+        <span className={`${notoSans.className} text-[#A3A3A3] font-semibold tracking-tight`}>
+          Megasoft
+        </span>
+      )}
     </span>
   );
 }

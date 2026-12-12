@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Delete, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowRight, Delete, LockKeyhole, MapPin, RotateCw, ShieldCheck } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import MegasoftLogo from "@/components/MegasoftLogo";
 import {
@@ -8,6 +8,7 @@ import {
   isStoredLockCredential,
   LOCK_CREDENTIAL_STORAGE_KEY,
   type StoredLockCredential,
+  type WorldLandscape,
 } from "@/components/osStorage";
 
 const UNLOCK_ANIMATION_MS = 680;
@@ -19,6 +20,8 @@ type LockScreenProps = {
   backgroundImage: string;
   locked: boolean;
   userName: string;
+  dailyLandscape?: WorldLandscape;
+  onNextLandscape?: () => void;
   onUnlock: () => void;
   onUserNameChange: (name: string) => boolean;
 };
@@ -27,6 +30,8 @@ export default function LockScreen({
   backgroundImage,
   locked,
   userName,
+  dailyLandscape,
+  onNextLandscape,
   onUnlock,
   onUserNameChange,
 }: LockScreenProps) {
@@ -331,6 +336,12 @@ export default function LockScreen({
         </div>
       </div>
       <p className="lock-screen-footnote">Le code est conservé sur cet appareil.</p>
+      {dailyLandscape && onNextLandscape && (
+        <aside aria-label="Paysage du jour" className="daily-wallpaper-badge lock-screen-wallpaper-badge">
+          <span><MapPin size={14} /> {dailyLandscape.place}, {dailyLandscape.country}</span>
+          <button onClick={onNextLandscape} type="button"><RotateCw size={13} /> Changer de paysage</button>
+        </aside>
+      )}
     </section>
   );
 }

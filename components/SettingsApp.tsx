@@ -2,18 +2,23 @@
 
 import {
   Check,
+  Globe2,
+  ImagePlus,
   Info,
   LockKeyhole,
   Palette,
   ShieldCheck,
   UserRound,
+  Upload,
   Wifi,
   WifiOff,
   Zap,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import {
+  type WallpaperMode,
   type WallpaperId,
+  type WorldLandscape,
   wallpaperChoices,
 } from "@/components/osStorage";
 
@@ -23,8 +28,14 @@ type SettingsAppProps = {
   onSavePin: (pin: string) => Promise<boolean>;
   onSaveUserName: (name: string) => boolean;
   onWallpaperChange: (wallpaper: WallpaperId) => boolean;
+  onWallpaperModeChange: (mode: WallpaperMode) => boolean;
+  onCustomWallpaperChange: (imageData: string) => boolean;
+  onNextLandscape: () => void;
   userName: string;
   wallpaper: WallpaperId;
+  wallpaperMode: WallpaperMode;
+  customWallpaper: string;
+  dailyLandscape: WorldLandscape;
 };
 
 type BatteryManagerLike = {
@@ -52,8 +63,14 @@ export default function SettingsApp({
   onSavePin,
   onSaveUserName,
   onWallpaperChange,
+  onWallpaperModeChange,
+  onCustomWallpaperChange,
+  onNextLandscape,
   userName,
   wallpaper,
+  wallpaperMode,
+  customWallpaper,
+  dailyLandscape,
 }: SettingsAppProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("display");
   const [nameDraft, setNameDraft] = useState(userName);
@@ -61,6 +78,7 @@ export default function SettingsApp({
   const [accountMessage, setAccountMessage] = useState("");
   const [isSavingPin, setIsSavingPin] = useState(false);
   const [battery, setBattery] = useState<BatteryState>({ status: "loading" });
+  const [wallpaperMessage, setWallpaperMessage] = useState("");
 
   useEffect(() => {
     let disposed = false;
@@ -111,6 +129,46 @@ export default function SettingsApp({
     );
   }
 
+  function importWallpaper(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setWallpaperMessage("Choisissez un fichier image.");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setWallpaperMessage("La photo doit faire 20 Mo ou moins.");
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      try {
+        const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(image.naturalWidth * scale);
+        canvas.height = Math.round(image.naturalHeight * scale);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Canvas indisponible");
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const imageData = canvas.toDataURL("image/jpeg", 0.82);
+        const saved = onCustomWallpaperChange(imageData);
+        setWallpaperMessage(saved ? "Photo optimisée et enregistrée sur cet appareil." : "Impossible d’enregistrer cette photo.");
+      } catch {
+        setWallpaperMessage("Impossible de traiter cette photo.");
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      setWallpaperMessage("Impossible de lire ce fichier image.");
+    };
+    image.src = objectUrl;
+  }
+
   async function savePin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAccountMessage("");
@@ -155,22 +213,54 @@ export default function SettingsApp({
                 <h2>Arrière-plan</h2>
                 <p>Choisissez un fond pour le bureau et l’écran de verrouillage.</p>
               </div>
-              <div aria-label="Fonds d’écran" className="wallpaper-grid">
-                {wallpaperChoices.map((choice) => (
-                  <button
-                    aria-pressed={wallpaper === choice.id}
-                    className={`wallpaper-choice${wallpaper === choice.id ? " selected" : ""}`}
-                    key={choice.id}
-                    onClick={() => onWallpaperChange(choice.id)}
-                    type="button"
-                  >
-                    <span className="wallpaper-preview" style={{ backgroundImage: choice.background }}>
-                      {wallpaper === choice.id && <i><Check size={16} /></i>}
-                    </span>
-                    <span>{choice.name}</span>
-                  </button>
-                ))}
+              <div aria-label="Mode de fond d’écran" className="wallpaper-mode-grid" role="group">
+                <button aria-pressed={wallpaperMode === "daily"} className={`wallpaper-mode-card${wallpaperMode === "daily" ? " selected" : ""}`} onClick={() => onWallpaperModeChange("daily")} type="button">
+                  <span className="wallpaper-mode-preview" style={{ backgroundImage: `url("${dailyLandscape.image}")` }}><Globe2 size={18} /></span>
+                  <span><strong>Découverte du Monde</strong><small>Changement chaque jour</small></span>
+                  {wallpaperMode === "daily" && <Check size={16} />}
+                </button>
+                <button aria-pressed={wallpaperMode === "custom"} className={`wallpaper-mode-card${wallpaperMode === "custom" ? " selected" : ""}`} onClick={() => onWallpaperModeChange("custom")} type="button">
+                  <span className="wallpaper-mode-preview" style={{ backgroundImage: customWallpaper ? `url("${customWallpaper}")` : "linear-gradient(145deg,#344254,#19232d)" }}><ImagePlus size={18} /></span>
+                  <span><strong>Mes Photos importées</strong><small>iPad, clé USB ou appareil</small></span>
+                  {wallpaperMode === "custom" && <Check size={16} />}
+                </button>
+                <button aria-pressed={wallpaperMode === "abstract"} className={`wallpaper-mode-card${wallpaperMode === "abstract" ? " selected" : ""}`} onClick={() => onWallpaperModeChange("abstract")} type="button">
+                  <span className="wallpaper-mode-preview" style={{ backgroundImage: wallpaperChoices.find((choice) => choice.id === wallpaper)?.background ?? wallpaperChoices[0].background }}><Palette size={18} /></span>
+                  <span><strong>Fonds abstraits sombres</strong><small>{wallpaperChoices.find((choice) => choice.id === wallpaper)?.name}</small></span>
+                  {wallpaperMode === "abstract" && <Check size={16} />}
+                </button>
               </div>
+              {wallpaperMode === "daily" && (
+                <div className="daily-landscape-details">
+                  <span aria-label={`${dailyLandscape.place}, ${dailyLandscape.country}`} className="daily-landscape-thumb" role="img" style={{ backgroundImage: `url("${dailyLandscape.image}")` }} />
+                  <div className="daily-landscape-copy">
+                    <strong>{dailyLandscape.place}, {dailyLandscape.country}</strong>
+                    <small>Photo : {dailyLandscape.author} · {dailyLandscape.license}</small>
+                    <a href={dailyLandscape.source} rel="noreferrer" target="_blank">Voir la source Wikimedia Commons</a>
+                  </div>
+                  <button className="secondary-button" onClick={onNextLandscape} type="button">Paysage suivant</button>
+                </div>
+              )}
+              {wallpaperMode === "custom" && (
+                <div className="wallpaper-import-row">
+                  <label className="wallpaper-upload-button" htmlFor="wallpaper-photo-upload"><Upload size={15} /> Importer une photo</label>
+                  <input accept="image/*" className="wallpaper-file-input" id="wallpaper-photo-upload" onChange={importWallpaper} type="file" />
+                  <span>JPG, PNG, WebP · 20 Mo max, optimisée localement</span>
+                </div>
+              )}
+              {wallpaperMode === "abstract" && (
+                <div aria-label="Fonds abstraits" className="wallpaper-grid">
+                  {wallpaperChoices.map((choice) => (
+                    <button aria-pressed={wallpaper === choice.id} className={`wallpaper-choice${wallpaper === choice.id ? " selected" : ""}`} key={choice.id} onClick={() => onWallpaperChange(choice.id)} type="button">
+                      <span className="wallpaper-preview" style={{ backgroundImage: choice.background }}>
+                        {wallpaper === choice.id && <i><Check size={16} /></i>}
+                      </span>
+                      <span>{choice.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {wallpaperMessage && <p className="settings-feedback" role="status">{wallpaperMessage}</p>}
               {error && <p className="settings-error" role="alert">{error}</p>}
             </>
           )}
