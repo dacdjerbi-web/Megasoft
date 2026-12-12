@@ -15,6 +15,7 @@ import {
   FolderPlus,
   FolderOpen,
   Home,
+  ImagePlus,
   LayoutGrid,
   LockKeyhole,
   MapPin,
@@ -244,6 +245,7 @@ const apps: AppDefinition[] = [
 const INSTALLED_APPS_STORAGE_KEY = "megasoft-installed-apps";
 const INSTALLED_APPS_CHANGE_EVENT = "megasoft-installed-apps-change";
 const DESKTOP_FOLDERS_STORAGE_KEY = "megasoft-desktop-folders";
+const DESKTOP_FOLDERS_CHANGE_EVENT = "megasoft-desktop-folders-change";
 const DEFAULT_DOCUMENT_ID = "welcome-document";
 const DEFAULT_STUDIO_ID = "welcome-studio";
 const DEFAULT_SHEET_ID = "welcome-sheet";
@@ -303,6 +305,38 @@ function getInstalledAppsSnapshot() {
 
 function getServerInstalledAppsSnapshot() {
   return "[]";
+}
+
+function subscribeToDesktopFolders(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(DESKTOP_FOLDERS_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(DESKTOP_FOLDERS_CHANGE_EVENT, onChange);
+  };
+}
+
+function getDesktopFoldersSnapshot() {
+  try {
+    return window.localStorage.getItem(DESKTOP_FOLDERS_STORAGE_KEY) || "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function getServerDesktopFoldersSnapshot() {
+  return "[]";
+}
+
+function parseDesktopFolders(raw: string) {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.every((folder): folder is string => typeof folder === "string")
+      ? parsed
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 function parseInstalledApps(raw: string | null): MiniApp[] {
@@ -728,11 +762,16 @@ function MegasoftDesktop() {
     getServerSystemSettingsSnapshot,
   );
   const systemSettings = useMemo(() => parseSystemSettings(rawSystemSettings), [rawSystemSettings]);
+  const rawDesktopFolders = useSyncExternalStore(
+    subscribeToDesktopFolders,
+    getDesktopFoldersSnapshot,
+    getServerDesktopFoldersSnapshot,
+  );
+  const desktopFolders = useMemo(() => parseDesktopFolders(rawDesktopFolders), [rawDesktopFolders]);
   const [activeWindowId, setActiveWindowId] = useState<WindowId | null>("home");
   const [startMenuOpen, setStartMenuOpen] = useState(false);
   const [controlCenterOpen, setControlCenterOpen] = useState(false);
   const [locked, setLocked] = useState(true);
-  const [desktopFolders, setDesktopFolders] = useState<string[]>([]);
   const [desktopContextMenu, setDesktopContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [desktopRefreshVersion, setDesktopRefreshVersion] = useState(0);
   const [notification, setNotification] = useState("");
@@ -921,7 +960,7 @@ function MegasoftDesktop() {
     const nextFolders = [...desktopFolders, folderName];
     try {
       window.localStorage.setItem(DESKTOP_FOLDERS_STORAGE_KEY, JSON.stringify(nextFolders));
-      setDesktopFolders(nextFolders);
+      window.dispatchEvent(new Event(DESKTOP_FOLDERS_CHANGE_EVENT));
       setStorageError("");
     } catch {
       setStorageError("Impossible de créer un dossier sur le bureau.");
@@ -1390,21 +1429,6 @@ function MegasoftDesktop() {
   }, [showSystemNotification]);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(DESKTOP_FOLDERS_STORAGE_KEY);
-      if (!saved) return;
-      const parsed: unknown = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.every((folder): folder is string => typeof folder === "string")) {
-        setDesktopFolders(parsed);
-      } else {
-        setStorageError("Les dossiers du bureau contiennent des données illisibles.");
-      }
-    } catch {
-      setStorageError("Impossible de lire les dossiers du bureau.");
-    }
-  }, []);
-
-  useEffect(() => {
     if (locked || systemSettings.autoLock === "never") return;
     let timer = window.setTimeout(() => {
       setLocked(true);
@@ -1753,12 +1777,15 @@ function MegasoftDesktop() {
           dailyLandscape={dailyLandscape}
           error={profileError || storageError}
           onCustomWallpaperChange={changeCustomWallpaper}
+          onFactoryReset={factoryReset}
           onNextLandscape={advanceDailyLandscape}
           onSavePin={changeLockPin}
           onSaveUserName={saveUserName}
+          onSystemSettingsChange={updateSystemSettings}
           onWallpaperChange={changeWallpaper}
           onWallpaperModeChange={changeWallpaperMode}
-          online={online}
+          online={connected}
+          systemSettings={systemSettings}
           userName={userName}
           wallpaper={wallpaperId}
           wallpaperMode={wallpaperMode}
@@ -1777,16 +1804,45 @@ function MegasoftDesktop() {
   }
 
   return (
-    <div className="desktop-shell os-shell" style={{ backgroundImage: wallpaperImage, backgroundSize: wallpaperMode === "abstract" ? undefined : "cover", backgroundPosition: "center" }}>
-      <main className="os-desktop-area">
-        <div aria-hidden="true" className="desktop-brightness" style={{ opacity: (100 - brightness) / 170 }} />
+    <div
+      className={`desktop-shell os-shell${systemSettings.glassmorphism ? "" : " glass-disabled"}`}
+      style={{
+        backgroundImage: wallpaperImage,
+        backgroundSize: wallpaperMode === "abstract" ? undefined : "cover",
+        backgroundPosition: "center",
+        filter: `brightness(${systemSettings.brightness / 100})`,
+      }}
+    >
+      <main
+        className="os-desktop-area"
+        onClick={(event) => {
+          if (!(event.target instanceof HTMLElement) || !event.target.closest(".desktop-context-menu")) {
+            setDesktopContextMenu(null);
+          }
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          const target = event.target;
+          if (target instanceof HTMLElement && target.closest("button, a, input, .desktop-icons, .window-manager")) return;
+          openDesktopContextMenu(event.clientX, event.clientY);
+        }}
+        onPointerCancel={cancelDesktopLongPress}
+        onPointerDown={startDesktopLongPress}
+        onPointerLeave={cancelDesktopLongPress}
+        onPointerUp={cancelDesktopLongPress}
+        ref={desktopAreaRef}
+      >
         {wallpaperMode === "daily" && (
           <aside aria-label="Paysage du jour" className="daily-wallpaper-badge desktop-wallpaper-badge">
             <span><MapPin size={14} /> {dailyLandscape.place}, {dailyLandscape.country}</span>
             <button onClick={advanceDailyLandscape} type="button"><RotateCw size={13} /> Changer de paysage</button>
           </aside>
         )}
-        <nav aria-label="Applications du bureau" className="desktop-icons">
+        <nav
+          aria-label="Applications du bureau"
+          className={`desktop-icons icon-size-${systemSettings.desktopIconSize}`}
+          key={desktopRefreshVersion}
+        >
           {(["ai", "store", "studio", "docs", "sheets", "files"] as AppId[]).map((appId) => {
             const app = apps.find((item) => item.id === appId) ?? apps[0];
             return (
@@ -1800,6 +1856,12 @@ function MegasoftDesktop() {
             <button className="desktop-icon" key={app.id} onClick={() => openMiniApp(app)} type="button">
               <span aria-hidden="true" className="app-icon app-icon-green app-icon-large">{app.icon}</span>
               <span>{app.name}</span>
+            </button>
+          ))}
+          {desktopFolders.map((folder) => (
+            <button aria-label={`Ouvrir ${folder}`} className="desktop-icon" key={folder} onClick={() => openApp("files")} type="button">
+              <span aria-hidden="true" className="desktop-folder-icon"><FolderOpen size={27} /></span>
+              <span>{folder}</span>
             </button>
           ))}
         </nav>
@@ -1862,6 +1924,37 @@ function MegasoftDesktop() {
         </div>
       </main>
 
+      {desktopContextMenu && (
+        <section
+          aria-label="Menu du bureau"
+          className="desktop-context-menu"
+          onContextMenu={(event) => event.preventDefault()}
+          style={{ left: desktopContextMenu.x, top: desktopContextMenu.y }}
+        >
+          <button onClick={createDesktopFolder} type="button"><FolderPlus size={16} /> Nouveau dossier</button>
+          <button
+            onClick={() => {
+              const wallpaperIndex = wallpaperChoices.findIndex((choice) => choice.id === wallpaperId);
+              changeWallpaper(wallpaperChoices[(wallpaperIndex + 1) % wallpaperChoices.length].id);
+              setDesktopContextMenu(null);
+            }}
+            type="button"
+          >
+            <ImagePlus size={16} /> Changer de fond d’écran
+          </button>
+          <button
+            onClick={() => {
+              setDesktopRefreshVersion((version) => version + 1);
+              setDesktopContextMenu(null);
+            }}
+            type="button"
+          >
+            <RotateCw size={16} /> Actualiser le bureau
+          </button>
+          <button onClick={() => openApp("settings")} type="button"><Settings size={16} /> Paramètres d’affichage</button>
+        </section>
+      )}
+
       {startMenuOpen && (
         <section aria-label="Menu Démarrer" className="os-start-menu">
           <div className="os-start-menu-heading"><MegasoftLogo /><button aria-label="Fermer le menu" onClick={() => setStartMenuOpen(false)} type="button"><X size={16} /></button></div>
@@ -1911,12 +2004,14 @@ function MegasoftDesktop() {
 
       {controlCenterOpen && (
         <section aria-label="Centre de contrôle rapide" className="quick-control-center">
-          <div className="quick-control-heading"><div><strong>Centre de contrôle</strong><span>{online ? "Système prêt" : "Mode hors ligne"}</span></div><button aria-label="Fermer le centre de contrôle" onClick={() => setControlCenterOpen(false)} type="button"><X size={16} /></button></div>
+          <div className="quick-control-heading"><div><strong>Centre de contrôle</strong><span>{connected ? "Système prêt" : "Mode hors ligne"}</span></div><button aria-label="Fermer le centre de contrôle" onClick={() => setControlCenterOpen(false)} type="button"><X size={16} /></button></div>
           <div className="quick-control-tiles">
-            <button className={online ? "selected" : ""} onClick={() => setOnline((current) => !current)} type="button"><Wifi size={17} /><span>Wi-Fi</span><small>{online ? "Activé" : "Désactivé"}</small></button>
-            <button className={secureMode ? "selected" : ""} onClick={() => setSecureMode((current) => !current)} type="button"><ShieldCheck size={17} /><span>Mode Sécurisé</span><small>{secureMode ? "Activé" : "Désactivé"}</small></button>
+            <button aria-pressed={systemSettings.wifiEnabled && !systemSettings.airplaneMode} className={systemSettings.wifiEnabled && !systemSettings.airplaneMode ? "selected" : ""} onClick={() => updateSystemSettings({ wifiEnabled: !systemSettings.wifiEnabled })} type="button"><Wifi size={17} /><span>Wi-Fi</span><small>{connected ? "Connecté" : systemSettings.wifiEnabled && !systemSettings.airplaneMode ? "Sans Internet" : "Désactivé"}</small></button>
+            <button aria-pressed={systemSettings.nightLight} className={systemSettings.nightLight ? "selected" : ""} onClick={() => updateSystemSettings({ nightLight: !systemSettings.nightLight })} type="button"><Moon size={17} /><span>Lumière nocturne</span><small>{systemSettings.nightLight ? "Activée" : "Désactivée"}</small></button>
+            <button aria-pressed={systemSettings.airplaneMode} className={systemSettings.airplaneMode ? "selected" : ""} onClick={() => updateSystemSettings({ airplaneMode: !systemSettings.airplaneMode })} type="button"><Plane size={17} /><span>Mode Avion</span><small>{systemSettings.airplaneMode ? "Activé" : "Désactivé"}</small></button>
+            <button aria-pressed={systemSettings.systemSounds} className={systemSettings.systemSounds ? "selected" : ""} onClick={() => updateSystemSettings({ systemSounds: !systemSettings.systemSounds })} type="button">{systemSettings.systemSounds ? <Volume2 size={17} /> : <VolumeX size={17} />}<span>Son</span><small>{systemSettings.systemSounds ? "Activé" : "Désactivé"}</small></button>
           </div>
-          <label className="brightness-control"><Sun size={17} /><span>Luminosité</span><input aria-label="Luminosité" max="100" min="25" onChange={(event) => setBrightness(Number(event.target.value))} type="range" value={brightness} /><strong>{brightness}%</strong></label>
+          <label className="brightness-control"><Sun size={17} /><span>Luminosité</span><input aria-label="Luminosité" max="100" min="40" onChange={(event) => updateSystemSettings({ brightness: Number(event.target.value) })} type="range" value={systemSettings.brightness} /><strong>{systemSettings.brightness}%</strong></label>
           <button className="quick-settings-button" onClick={() => openApp("settings")} type="button"><Settings size={16} /> Ouvrir les Paramètres <ArrowRight size={15} /></button>
         </section>
       )}
@@ -1941,11 +2036,30 @@ function MegasoftDesktop() {
         </div>
         <div className="taskbar-system-area">
           <button aria-expanded={controlCenterOpen} aria-label="Ouvrir le centre de contrôle" className="taskbar-status-button" onClick={() => { setControlCenterOpen((open) => !open); setStartMenuOpen(false); }} type="button">
-            <Wifi size={16} /><BatteryFull size={17} /><span className="taskbar-clock"><strong>{clock || "—:—"}</strong><small>{dateLabel || "—/—/——"}</small></span>
+            {connected ? <Wifi size={16} /> : <WifiOff size={16} />}<BatteryFull size={17} /><span className="taskbar-clock"><strong>{clock || "—:—"}</strong><small>{dateLabel || "—/—/——"}</small></span>
           </button>
         </div>
+        <button
+          aria-label="Afficher le bureau et réduire toutes les fenêtres"
+          className="taskbar-show-desktop"
+          onClick={() => {
+            setWindows((current) => current.map((windowState) => ({ ...windowState, isMinimized: true })));
+            setActiveWindowId(null);
+            setStartMenuOpen(false);
+            setControlCenterOpen(false);
+          }}
+          title="Afficher le bureau"
+          type="button"
+        />
       </footer>
       <span className="sr-only" aria-live="polite">{activeWindowLabel} ouvert</span>
+      {notification && (
+        <div aria-live="polite" className="os-notification-toast" role="status">
+          <span className="notification-toast-mark"><Wifi size={15} /></span>
+          <span><strong>Megasoft</strong><small>{notification}</small></span>
+          <button aria-label="Fermer la notification" onClick={() => setNotification("")} type="button"><X size={14} /></button>
+        </div>
+      )}
       {locked && (
         <LockScreen
           backgroundImage={wallpaperImage}
@@ -1957,6 +2071,7 @@ function MegasoftDesktop() {
           userName={userName}
         />
       )}
+      {systemSettings.nightLight && <div aria-hidden="true" className="night-light-overlay" />}
       {powerPhase !== "running" && (
         <section
           aria-label="Alimentation Megasoft OS"
