@@ -778,6 +778,7 @@ function MegasoftDesktop() {
   const desktopAreaRef = useRef<HTMLElement>(null);
   const windowManagerRef = useRef<HTMLDivElement>(null);
   const desktopLongPressTimer = useRef<number | null>(null);
+  const longPressTriggered = useRef(false);
   const notificationTimer = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const dragSession = useRef<WindowDragSession | null>(null);
@@ -943,9 +944,11 @@ function MegasoftDesktop() {
       || !(target instanceof HTMLElement)
       || target.closest("button, a, input, .desktop-icons, .window-manager")
     ) return;
+    longPressTriggered.current = false;
     cancelDesktopLongPress();
     desktopLongPressTimer.current = window.setTimeout(() => {
       openDesktopContextMenu(event.clientX, event.clientY);
+      longPressTriggered.current = true;
       desktopLongPressTimer.current = null;
     }, 550);
   }
@@ -1816,6 +1819,10 @@ function MegasoftDesktop() {
       <main
         className="os-desktop-area"
         onClick={(event) => {
+          if (longPressTriggered.current) {
+            longPressTriggered.current = false;
+            return;
+          }
           if (!(event.target instanceof HTMLElement) || !event.target.closest(".desktop-context-menu")) {
             setDesktopContextMenu(null);
           }
