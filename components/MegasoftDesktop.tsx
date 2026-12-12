@@ -134,6 +134,19 @@ type WindowResizeSession = {
   width: number;
   height: number;
 };
+type DesktopIconPosition = { x: number; y: number };
+type DesktopIconDragSession = {
+  id: string;
+  pointerId: number;
+  offsetX: number;
+  offsetY: number;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  didMove: boolean;
+};
+type DesktopIconLayout = Record<string, DesktopIconPosition>;
 type MessageRole = "user" | "assistant";
 type ChatMessage = {
   id: string;
@@ -246,6 +259,8 @@ const INSTALLED_APPS_STORAGE_KEY = "megasoft-installed-apps";
 const INSTALLED_APPS_CHANGE_EVENT = "megasoft-installed-apps-change";
 const DESKTOP_FOLDERS_STORAGE_KEY = "megasoft-desktop-folders";
 const DESKTOP_FOLDERS_CHANGE_EVENT = "megasoft-desktop-folders-change";
+const DESKTOP_ICON_LAYOUT_STORAGE_KEY = "megasoft-desktop-icon-layout";
+const DESKTOP_ICON_LAYOUT_CHANGE_EVENT = "megasoft-desktop-icon-layout-change";
 const DEFAULT_DOCUMENT_ID = "welcome-document";
 const DEFAULT_STUDIO_ID = "welcome-studio";
 const DEFAULT_SHEET_ID = "welcome-sheet";
