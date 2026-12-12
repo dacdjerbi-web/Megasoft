@@ -342,6 +342,27 @@ export default function SettingsApp({
                 />
               </div>
               {systemMessage && <p className="settings-error" role="alert">{systemMessage}</p>}
+              <div className="settings-section-heading notification-settings-heading">
+                <h2>Sons et notifications</h2>
+                <p>Personnalisez les alertes du système.</p>
+              </div>
+              <div className="system-settings-list">
+                <SystemSettingToggle
+                  checked={systemSettings.systemSounds}
+                  description="Petit son à l’ouverture, au verrouillage et aux alertes."
+                  icon={<Volume2 size={17} />}
+                  label="Sons système"
+                  onChange={(checked) => updateSystemSettings({ systemSounds: checked })}
+                />
+                <SystemSettingToggle
+                  checked={systemSettings.doNotDisturb}
+                  description="Masque les notifications temporaires."
+                  icon={<ShieldCheck size={17} />}
+                  label="Ne pas déranger"
+                  onChange={(checked) => updateSystemSettings({ doNotDisturb: checked })}
+                />
+              </div>
+              {systemMessage && <p className="settings-error" role="alert">{systemMessage}</p>}
             </>
           )}
 
@@ -449,27 +470,6 @@ export default function SettingsApp({
                   {battery.status === "ready" && <span className="battery-level">{battery.level}%</span>}
                 </div>
               </div>
-              <div className="settings-section-heading notification-settings-heading">
-                <h2>Sons et notifications</h2>
-                <p>Personnalisez les alertes du système.</p>
-              </div>
-              <div className="system-settings-list">
-                <SystemSettingToggle
-                  checked={systemSettings.systemSounds}
-                  description="Petit son à l’ouverture, au verrouillage et aux alertes."
-                  icon={<Volume2 size={17} />}
-                  label="Sons système"
-                  onChange={(checked) => updateSystemSettings({ systemSounds: checked })}
-                />
-                <SystemSettingToggle
-                  checked={systemSettings.doNotDisturb}
-                  description="Masque les notifications temporaires."
-                  icon={<ShieldCheck size={17} />}
-                  label="Ne pas déranger"
-                  onChange={(checked) => updateSystemSettings({ doNotDisturb: checked })}
-                />
-              </div>
-              {systemMessage && <p className="settings-error" role="alert">{systemMessage}</p>}
               <p className="about-privacy-note"><ShieldCheck size={15} /> Les préférences sont conservées localement dans votre navigateur.</p>
             </>
           )}

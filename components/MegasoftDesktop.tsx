@@ -12,6 +12,7 @@ import {
   Download,
   FilePlus2,
   FileText,
+  FolderPlus,
   FolderOpen,
   Home,
   LayoutGrid,
@@ -20,9 +21,11 @@ import {
   Maximize2,
   MessageSquare,
   MoreHorizontal,
+  Moon,
   Minus,
   Minimize2,
   PanelRight,
+  Plane,
   Plus,
   Power,
   RotateCw,
@@ -36,6 +39,9 @@ import {
   Table2,
   Terminal,
   Wifi,
+  WifiOff,
+  Volume2,
+  VolumeX,
   X,
   Zap,
   type LucideIcon,
@@ -45,6 +51,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
+  useCallback,
   useMemo,
   useRef,
   useState,
@@ -75,6 +82,11 @@ import {
   saveCustomWallpaper,
   saveDailyLandscapeSelection,
   saveLockPin,
+  saveSystemSettings,
+  parseSystemSettings,
+  getSystemSettingsSnapshot,
+  getServerSystemSettingsSnapshot,
+  subscribeToSystemSettings,
   saveOsFile,
   saveWallpaper,
   saveWallpaperMode,
@@ -84,6 +96,7 @@ import {
   wallpaperChoices,
   worldLandscapes,
   type DocumentFile,
+  type SystemSettings,
   type OsFile,
   type SheetFile,
   type StudioFile,
@@ -230,6 +243,7 @@ const apps: AppDefinition[] = [
 
 const INSTALLED_APPS_STORAGE_KEY = "megasoft-installed-apps";
 const INSTALLED_APPS_CHANGE_EVENT = "megasoft-installed-apps-change";
+const DESKTOP_FOLDERS_STORAGE_KEY = "megasoft-desktop-folders";
 const DEFAULT_DOCUMENT_ID = "welcome-document";
 const DEFAULT_STUDIO_ID = "welcome-studio";
 const DEFAULT_SHEET_ID = "welcome-sheet";
@@ -708,13 +722,25 @@ function MegasoftDesktop() {
   const [windows, setWindows] = useState<WindowState[]>([
     { id: "home", appId: "home", title: "Accueil", x: 0, y: 0, width: 820, height: 560, isMaximized: true, isMinimized: false, zIndex: 1 },
   ]);
+  const rawSystemSettings = useSyncExternalStore(
+    subscribeToSystemSettings,
+    getSystemSettingsSnapshot,
+    getServerSystemSettingsSnapshot,
+  );
+  const systemSettings = useMemo(() => parseSystemSettings(rawSystemSettings), [rawSystemSettings]);
   const [activeWindowId, setActiveWindowId] = useState<WindowId | null>("home");
   const [startMenuOpen, setStartMenuOpen] = useState(false);
   const [controlCenterOpen, setControlCenterOpen] = useState(false);
-  const [brightness, setBrightness] = useState(100);
-  const [secureMode, setSecureMode] = useState(false);
   const [locked, setLocked] = useState(true);
+  const [desktopFolders, setDesktopFolders] = useState<string[]>([]);
+  const [desktopContextMenu, setDesktopContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [desktopRefreshVersion, setDesktopRefreshVersion] = useState(0);
+  const [notification, setNotification] = useState("");
+  const desktopAreaRef = useRef<HTMLElement>(null);
   const windowManagerRef = useRef<HTMLDivElement>(null);
+  const desktopLongPressTimer = useRef<number | null>(null);
+  const notificationTimer = useRef<number | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
   const dragSession = useRef<WindowDragSession | null>(null);
   const resizeSession = useRef<WindowResizeSession | null>(null);
   const userName = useSyncExternalStore(
@@ -784,6 +810,7 @@ function MegasoftDesktop() {
   const [clock, setClock] = useState("");
   const [dateLabel, setDateLabel] = useState("");
   const [online, setOnline] = useState(true);
+  const connected = online && systemSettings.wifiEnabled && !systemSettings.airplaneMode;
   const [activeDocumentId, setActiveDocumentId] = useState(DEFAULT_DOCUMENT_ID);
   const [activeStudioId, setActiveStudioId] = useState(DEFAULT_STUDIO_ID);
   const [activeSheetId, setActiveSheetId] = useState(DEFAULT_SHEET_ID);
@@ -798,7 +825,126 @@ function MegasoftDesktop() {
   const activeSheet = files.find((file): file is SheetFile => file.kind === "sheet" && file.id === activeSheetId);
   const sheet = activeSheet?.rows ?? (activeSheetId === DEFAULT_SHEET_ID ? DEFAULT_SHEET.rows : createEmptySheet());
 
+  const playSystemSound = useCallback((tone: "open" | "lock" | "notification") => {
+    if (!systemSettings.systemSounds || typeof window.AudioContext === "undefined") return;
+    try {
+      const context = audioContextRef.current ?? new window.AudioContext();
+      audioContextRef.current = context;
+      const play = () => {
+        if (context.state === "closed") return;
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const now = context.currentTime;
+        const frequency = tone === "lock" ? 420 : tone === "notification" ? 660 : 520;
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(frequency, now);
+        oscillator.frequency.setValueAtTime(frequency * 1.25, now + 0.065);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.035, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.onended = () => {
+          oscillator.disconnect();
+          gain.disconnect();
+        };
+        oscillator.start(now);
+        oscillator.stop(now + 0.19);
+      };
+      if (context.state === "suspended") {
+        void context.resume().then(play).catch(() => undefined);
+      } else {
+        play();
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException)) throw error;
+    }
+  }, [systemSettings.systemSounds]);
+
+  const showSystemNotification = useCallback((message: string) => {
+    if (systemSettings.doNotDisturb) return;
+    setNotification(message);
+    playSystemSound("notification");
+    if (notificationTimer.current !== null) window.clearTimeout(notificationTimer.current);
+    notificationTimer.current = window.setTimeout(() => setNotification(""), 3_500);
+  }, [playSystemSound, systemSettings.doNotDisturb]);
+
+  function updateSystemSettings(patch: Partial<SystemSettings>) {
+    try {
+      saveSystemSettings(patch);
+      setStorageError("");
+      return true;
+    } catch (error) {
+      setStorageError(error instanceof Error ? error.message : "Impossible d’enregistrer les paramètres système.");
+      return false;
+    }
+  }
+
+  function openDesktopContextMenu(clientX: number, clientY: number) {
+    const area = desktopAreaRef.current;
+    if (!area) return;
+    const bounds = area.getBoundingClientRect();
+    setDesktopContextMenu({
+      x: Math.max(8, Math.min(clientX - bounds.left, bounds.width - 196)),
+      y: Math.max(8, Math.min(clientY - bounds.top, bounds.height - 184)),
+    });
+  }
+
+  function cancelDesktopLongPress() {
+    if (desktopLongPressTimer.current !== null) {
+      window.clearTimeout(desktopLongPressTimer.current);
+      desktopLongPressTimer.current = null;
+    }
+  }
+
+  function startDesktopLongPress(event: ReactPointerEvent<HTMLElement>) {
+    const target = event.target;
+    if (
+      event.button !== 0
+      || !(target instanceof HTMLElement)
+      || target.closest("button, a, input, .desktop-icons, .window-manager")
+    ) return;
+    cancelDesktopLongPress();
+    desktopLongPressTimer.current = window.setTimeout(() => {
+      openDesktopContextMenu(event.clientX, event.clientY);
+      desktopLongPressTimer.current = null;
+    }, 550);
+  }
+
+  function createDesktopFolder() {
+    let folderName = "Nouveau dossier";
+    let suffix = 2;
+    while (desktopFolders.includes(folderName)) {
+      folderName = `Nouveau dossier (${suffix})`;
+      suffix += 1;
+    }
+    const nextFolders = [...desktopFolders, folderName];
+    try {
+      window.localStorage.setItem(DESKTOP_FOLDERS_STORAGE_KEY, JSON.stringify(nextFolders));
+      setDesktopFolders(nextFolders);
+      setStorageError("");
+    } catch {
+      setStorageError("Impossible de créer un dossier sur le bureau.");
+    }
+    setDesktopContextMenu(null);
+  }
+
+  function factoryReset() {
+    try {
+      const appKeys = Array.from({ length: window.localStorage.length }, (_, index) =>
+        window.localStorage.key(index),
+      ).filter((key): key is string => key?.startsWith("megasoft-") ?? false);
+      appKeys.forEach((key) => window.localStorage.removeItem(key));
+      window.location.reload();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function openWindow(appId: WindowId, title: string) {
+    playSystemSound("open");
+    setDesktopContextMenu(null);
     const manager = windowManagerRef.current;
     const availableWidth = manager?.clientWidth ?? Math.max(320, window.innerWidth - 180);
     const availableHeight = manager?.clientHeight ?? Math.max(240, window.innerHeight - 100);
@@ -996,7 +1142,9 @@ function MegasoftDesktop() {
   }
 
   function lockDesktop() {
+    playSystemSound("lock");
     setStartMenuOpen(false);
+    setControlCenterOpen(false);
     setProfileEditing(false);
     setLocked(true);
   }
@@ -1221,20 +1369,69 @@ function MegasoftDesktop() {
     function updateNetwork() {
       setOnline(navigator.onLine);
     }
+    function handleOnline() {
+      setOnline(true);
+      showSystemNotification("Connexion Internet rétablie");
+    }
+    function handleOffline() {
+      setOnline(false);
+      showSystemNotification("Connexion Internet perdue");
+    }
     updateClock();
     updateNetwork();
     const timer = window.setInterval(updateClock, 30_000);
-    window.addEventListener("online", updateNetwork);
-    window.addEventListener("offline", updateNetwork);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("online", updateNetwork);
-      window.removeEventListener("offline", updateNetwork);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
     };
+  }, [showSystemNotification]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(DESKTOP_FOLDERS_STORAGE_KEY);
+      if (!saved) return;
+      const parsed: unknown = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.every((folder): folder is string => typeof folder === "string")) {
+        setDesktopFolders(parsed);
+      } else {
+        setStorageError("Les dossiers du bureau contiennent des données illisibles.");
+      }
+    } catch {
+      setStorageError("Impossible de lire les dossiers du bureau.");
+    }
   }, []);
+
+  useEffect(() => {
+    if (locked || systemSettings.autoLock === "never") return;
+    let timer = window.setTimeout(() => {
+      setLocked(true);
+      playSystemSound("lock");
+    }, Number(systemSettings.autoLock) * 60_000);
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        setLocked(true);
+        playSystemSound("lock");
+      }, Number(systemSettings.autoLock) * 60_000);
+    };
+    const activityEvents = ["pointerdown", "keydown", "mousemove", "touchstart"] as const;
+    activityEvents.forEach((event) => window.addEventListener(event, resetTimer, { passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      activityEvents.forEach((event) => window.removeEventListener(event, resetTimer));
+    };
+  }, [locked, playSystemSound, systemSettings.autoLock]);
 
   useEffect(() => () => {
     if (powerTimer.current !== null) window.clearTimeout(powerTimer.current);
+    if (desktopLongPressTimer.current !== null) window.clearTimeout(desktopLongPressTimer.current);
+    if (notificationTimer.current !== null) window.clearTimeout(notificationTimer.current);
+    if (audioContextRef.current && audioContextRef.current.state !== "closed") {
+      void audioContextRef.current.close();
+    }
   }, []);
 
   const currentApp = apps.find((app) => app.id === activeApp) ?? apps[0];
