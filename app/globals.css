@@ -5087,3 +5087,60 @@ textarea:focus-visible {
     bottom: 72px;
   }
 }
+
+/* === MODE RÉTRO WINDOWS 95 === */
+html.retro-95 body,
+html.retro-95 main {
+  background-color: #008080 !important;
+  background-image: none !important;
+  font-family: "Tahoma", "MS Sans Serif", sans-serif !important;
+}
+
+html.retro-95 * {
+  border-radius: 0px !important;
+  backdrop-filter: none !important;
+}
+
+/* Textes des icônes sur le bureau en blanc lisible */
+html.retro-95 main > div button span,
+html.retro-95 main > div button p {
+  color: #FFFFFF !important;
+  text-shadow: 1px 1px 0px #000000 !important;
+}
+
+/* Fenêtres, Menu Démarrer et Barre des tâches en vrai gris Windows 95 */
+html.retro-95 [class*="bg-[#121117]"],
+html.retro-95 [class*="bg-[#16151C]"],
+html.retro-95 [class*="bg-[#1C1B22]"],
+html.retro-95 [class*="bg-[#23222B]"],
+html.retro-95 [class*="bg-[#2B2A33]"],
+html.retro-95 footer,
+html.retro-95 aside {
+  background-color: #C0C0C0 !important;
+  color: #000000 !important;
+  border-top: 2px solid #FFFFFF !important;
+  border-left: 2px solid #FFFFFF !important;
+  border-right: 2px solid #808080 !important;
+  border-bottom: 2px solid #808080 !important;
+  box-shadow: 2px 2px 0px #000000 !important;
+}
+
+/* Boutons en relief 3D Windows 95 */
+html.retro-95 [class*="bg-[#16151C]"] button,
+html.retro-95 [class*="bg-[#1C1B22]"] button,
+html.retro-95 [class*="bg-[#121117]"] button {
+  background-color: #DFDFDF !important;
+  color: #000000 !important;
+  border-top: 2px solid #FFFFFF !important;
+  border-left: 2px solid #FFFFFF !important;
+  border-right: 2px solid #808080 !important;
+  border-bottom: 2px solid #808080 !important;
+  text-shadow: none !important;
+}
+
+html.retro-95 input,
+html.retro-95 textarea {
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+  border: 2px inset #808080 !important;
+}

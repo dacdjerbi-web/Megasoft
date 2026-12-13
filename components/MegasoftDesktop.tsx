@@ -463,6 +463,7 @@ function Conversation({
   emptyTitle: string;
   emptyDescription: string;
 }) {
+
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -1950,7 +1951,8 @@ function MegasoftDesktop() {
       <DesktopWidgets />
 
       <TaskbarShortcuts />
-</main>
+
+      </main>
 
       {desktopContextMenu && (
         <section
