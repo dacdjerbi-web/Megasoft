@@ -1,4 +1,6 @@
 "use client";
+import TaskbarShortcuts from "./TaskbarShortcuts";
+import DesktopWidgets from "./DesktopWidgets";
 
 import {
   Activity,
@@ -1944,7 +1946,11 @@ function MegasoftDesktop() {
             );
           })}
         </div>
-      </main>
+      
+      <DesktopWidgets />
+
+      <TaskbarShortcuts />
+</main>
 
       {desktopContextMenu && (
         <section
