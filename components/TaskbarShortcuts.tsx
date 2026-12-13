@@ -1,4 +1,6 @@
 "use client";
+import DailySpotlight from "./DailySpotlight";
+import LockScreen from "./LockScreen";
 import DraggableDesktop from "./DraggableDesktop";
 import SystemMonitorApp from "./SystemMonitorApp";
 import MediaPlayerApp from "./MediaPlayerApp";
@@ -62,6 +64,8 @@ export default function TaskbarShortcuts() {
 
   return (
     <>
+      <DailySpotlight />
+      <LockScreen />
       <DraggableDesktop />
       {paintOpen && (
         <div className="fixed inset-x-4 top-4 bottom-16 z-50 flex flex-col bg-[#C0C0C0] border-2 border-white shadow-2xl overflow-hidden">

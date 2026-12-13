@@ -1,6 +1,8 @@
 "use client";
 import React, { useEffect, useState } from "react";
 
+const APP_NAMES = ["megasoft ai", "megasoft store", "megasoft studio", "megasoft docs", "megasoft sheets", "fichiers", "paint 95", "calculatrice", "morpion", "minuteur", "générateur"];
+
 export default function DraggableDesktop() {
   const [hasMoved, setHasMoved] = useState(false);
 
@@ -10,27 +12,39 @@ export default function DraggableDesktop() {
     );
     if (Object.keys(saved).length > 0) setHasMoved(true);
 
-    // Repère les icônes posées sur le bureau (dans la colonne gauche de main)
-    const getIcons = () =>
-      Array.from(document.querySelectorAll("main > div button")).filter(
-        (btn) => btn.closest("nav, aside, footer, header") === null && (btn as HTMLElement).offsetHeight > 45
-      ) as HTMLElement[];
+    const floatToDesktop = (btn: HTMLElement, x: number, y: number) => {
+      if (btn.parentElement !== document.body) {
+        document.body.appendChild(btn);
+      }
+      btn.style.position = "fixed";
+      btn.style.left = `${x}px`;
+      btn.style.top = `${y}px`;
+      btn.style.width = "84px";
+      btn.style.zIndex = "5";
+      btn.style.margin = "0";
+    };
 
-    const applySaved = () => {
-      getIcons().forEach((el, idx) => {
-        const key = el.textContent?.trim() || `icon_${idx}`;
-        el.dataset.dragKey = key;
+    const setupIcons = () => {
+      document.querySelectorAll("button").forEach((btn) => {
+        if (btn.closest(".fixed.bottom-0, [role='dialog']")) return;
+        const rect = btn.getBoundingClientRect();
+        const label = btn.textContent?.trim().toLowerCase() || "";
+        const isDesktopIcon = rect.height >= 50 && rect.width <= 135 && APP_NAMES.some((n) => label.includes(n));
+        if (!isDesktopIcon) return;
+
+        const key = btn.textContent?.trim() || "icon";
+        btn.dataset.dragKey = key;
+        btn.style.touchAction = "none";
+        btn.style.userSelect = "none";
+
         if (saved[key]) {
-          el.style.position = "fixed";
-          el.style.left = `${saved[key].x}px`;
-          el.style.top = `${saved[key].y}px`;
-          el.style.zIndex = "15";
+          floatToDesktop(btn, saved[key].x, saved[key].y);
         }
       });
     };
 
-    applySaved();
-    const timer = setTimeout(applySaved, 600);
+    setupIcons();
+    const interval = setInterval(setupIcons, 800);
 
     let activeEl: HTMLElement | null = null;
     let startX = 0, startY = 0, origX = 0, origY = 0, dragged = false;
@@ -51,14 +65,11 @@ export default function DraggableDesktop() {
       if (!activeEl) return;
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
-      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
         dragged = true;
-        const nx = Math.max(8, Math.min(window.innerWidth - 90, origX + dx));
-        const ny = Math.max(8, Math.min(window.innerHeight - 130, origY + dy));
-        activeEl.style.position = "fixed";
-        activeEl.style.left = `${nx}px`;
-        activeEl.style.top = `${ny}px`;
-        activeEl.style.zIndex = "20";
+        const nx = Math.max(8, Math.min(window.innerWidth - 95, origX + dx));
+        const ny = Math.max(8, Math.min(window.innerHeight - 135, origY + dy));
+        floatToDesktop(activeEl, nx, ny);
       }
     };
 
@@ -71,7 +82,6 @@ export default function DraggableDesktop() {
         };
         localStorage.setItem("megasoft_icon_positions", JSON.stringify(saved));
         setHasMoved(true);
-        // Empêche l'ouverture de l'app juste après un glissement
         const blockClick = (ev: MouseEvent) => {
           ev.stopPropagation();
           ev.preventDefault();
@@ -81,28 +91,22 @@ export default function DraggableDesktop() {
       activeEl = null;
     };
 
-    window.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerdown", onDown, { passive: false });
+    window.addEventListener("pointermove", onMove, { passive: false });
     window.addEventListener("pointerup", onUp);
     return () => {
-      clearTimeout(timer);
+      clearInterval(interval);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
   }, []);
 
-  const resetGrid = () => {
-    localStorage.removeItem("megasoft_icon_positions");
-    window.location.reload();
-  };
-
   if (!hasMoved) return null;
   return (
     <button
-      onClick={resetGrid}
-      title="Remettre les icônes en grille"
-      className="fixed top-4 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-[#121117]/75 hover:bg-[#2B2A33] backdrop-blur-md border border-white/10 text-[11px] text-gray-300 shadow"
+      onClick={() => { localStorage.removeItem("megasoft_icon_positions"); window.location.reload(); }}
+      className="fixed top-4 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[#121117]/80 hover:bg-[#2B2A33] backdrop-blur-md border border-white/10 text-[11px] text-gray-300 shadow"
     >
       📐 Réaligner les icônes
     </button>

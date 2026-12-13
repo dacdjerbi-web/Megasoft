@@ -1,366 +1,122 @@
 "use client";
+import React, { useState, useEffect } from "react";
 
-import { ArrowRight, Delete, LockKeyhole, MapPin, RotateCw, ShieldCheck } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
-import MegasoftLogo from "@/components/MegasoftLogo";
-import {
-  hashLockCredential,
-  isStoredLockCredential,
-  LOCK_CREDENTIAL_STORAGE_KEY,
-  type StoredLockCredential,
-  type WorldLandscape,
-} from "@/components/osStorage";
-
-const UNLOCK_ANIMATION_MS = 680;
-
-type CredentialMode = "pin" | "password";
-type CredentialStatus = "loading" | "none" | "ready" | "error";
-
-type LockScreenProps = {
-  backgroundImage: string;
-  locked: boolean;
-  userName: string;
-  dailyLandscape?: WorldLandscape;
-  onNextLandscape?: () => void;
-  onUnlock: () => void;
-  onUserNameChange: (name: string) => boolean;
-};
-
-export default function LockScreen({
-  backgroundImage,
-  locked,
-  userName,
-  dailyLandscape,
-  onNextLandscape,
-  onUnlock,
-  onUserNameChange,
-}: LockScreenProps) {
-  const [now, setNow] = useState<Date | null>(null);
-  const [credential, setCredential] = useState<StoredLockCredential | null>(null);
-  const [credentialStatus, setCredentialStatus] = useState<CredentialStatus>("loading");
-  const [credentialMode, setCredentialMode] = useState<CredentialMode>("pin");
-  const [credentialInput, setCredentialInput] = useState("");
-  const [setupName, setSetupName] = useState<string | null>(null);
-  const [isSettingUp, setIsSettingUp] = useState(false);
-  const [isUnlocking, setIsUnlocking] = useState(false);
-  const [error, setError] = useState("");
-  const unlockTimer = useRef<number | null>(null);
+export default function LockScreen() {
+  const [locked, setLocked] = useState(true);
+  const [forgot, setForgot] = useState(false);
+  const [time, setTime] = useState("");
+  const [dateStr, setDateStr] = useState("");
+  const [bgUrl, setBgUrl] = useState("https://unsplash.com");
+  const [user, setUser] = useState("Djerbi");
+  const [pwd, setPwd] = useState("");
+  const [rec, setRec] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [msg, setMsg] = useState("");
 
   useEffect(() => {
-    function loadCredential() {
-      try {
-        const saved = window.localStorage.getItem(LOCK_CREDENTIAL_STORAGE_KEY);
-        if (!saved) {
-          setCredentialStatus("none");
-          return;
-        }
-
-        const parsed: unknown = JSON.parse(saved);
-        if (!isStoredLockCredential(parsed)) {
-          setCredentialStatus("error");
-          setError("Les identifiants locaux sont illisibles. Supprimez-les du stockage du navigateur pour les réinitialiser.");
-          return;
-        }
-        setCredential(parsed);
-        setCredentialMode(parsed.mode);
-        setCredentialStatus("ready");
-      } catch {
-        setCredentialStatus("error");
-        setError("Impossible de lire les identifiants dans le stockage local du navigateur.");
-      }
-    }
-
-    loadCredential();
-    const clockTimer = window.setInterval(() => setNow(new Date()), 1_000);
-    return () => {
-      window.clearInterval(clockTimer);
-      if (unlockTimer.current !== null) window.clearTimeout(unlockTimer.current);
+    const sync = () => {
+      const bg = localStorage.getItem("megasoft_fav_wallpaper") || localStorage.getItem("megasoft_custom_wallpaper");
+      if (bg) setBgUrl(bg);
+      const u = localStorage.getItem("megasoft_auth_user");
+      if (u) setUser(u);
     };
+    sync();
+
+    const tick = () => {
+      const d = new Date();
+      setTime(d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
+      setDateStr(d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }));
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
   }, []);
-
-  function appendDigit(digit: string) {
-    setCredentialInput((value) =>
-      credentialMode === "pin"
-        ? `${value}${digit}`.slice(0, 4)
-        : `${value}${digit}`,
-    );
-    setError("");
-  }
-
-  function startUnlock() {
-    setIsUnlocking(true);
-    setCredentialInput("");
-    const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? 1
-      : UNLOCK_ANIMATION_MS;
-    unlockTimer.current = window.setTimeout(() => {
-      setIsUnlocking(false);
-      onUnlock();
-    }, delay);
-  }
-
-  async function submitCredential(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-
-    if (credentialStatus === "none") {
-      if (credentialMode === "pin" && !/^\d{4}$/.test(credentialInput)) {
-        setError("Le code PIN doit contenir exactement 4 chiffres.");
-        return;
-      }
-      if (credentialMode === "password" && credentialInput.length < 6) {
-        setError("Le mot de passe doit contenir au moins 6 caractères.");
-        return;
-      }
-
-      const cleanName = (setupName ?? userName).trim();
-      if (!cleanName) {
-        setError("Saisissez un nom d’utilisateur.");
-        return;
-      }
-
-      try {
-        const newCredential: StoredLockCredential = {
-          version: 1,
-          mode: credentialMode,
-          digest: await hashLockCredential(credentialInput),
-        };
-        window.localStorage.setItem(
-          LOCK_CREDENTIAL_STORAGE_KEY,
-          JSON.stringify(newCredential),
-        );
-        if (!onUserNameChange(cleanName)) {
-          window.localStorage.removeItem(LOCK_CREDENTIAL_STORAGE_KEY);
-          setError("Impossible d’enregistrer le nom d’utilisateur sur cet appareil.");
-          return;
-        }
-        setCredential(newCredential);
-        setCredentialStatus("ready");
-        setIsSettingUp(false);
-        setCredentialInput("");
-        startUnlock();
-      } catch {
-        setError("Impossible d’enregistrer le code sur cet appareil.");
-      }
-      return;
-    }
-
-    if (!credential || credentialStatus !== "ready") return;
-    if (!credentialInput) {
-      setError("Saisissez votre code pour déverrouiller.");
-      return;
-    }
-
-    try {
-      const submittedDigest = await hashLockCredential(credentialInput);
-      if (submittedDigest !== credential.digest) {
-        setCredentialInput("");
-        setError("Code incorrect. Réessayez.");
-        return;
-      }
-      startUnlock();
-    } catch {
-      setError("La vérification du code a échoué. Vérifiez les paramètres de votre navigateur.");
-    }
-  }
-
-  function enterWithoutCredential() {
-    if (credentialStatus !== "none") return;
-    const cleanName = (setupName ?? userName).trim();
-    if (cleanName && cleanName !== userName) {
-      if (!onUserNameChange(cleanName)) {
-        setError("Impossible d’enregistrer le nom d’utilisateur sur cet appareil.");
-        return;
-      }
-    }
-    startUnlock();
-  }
 
   if (!locked) return null;
 
-  const formattedTime = now
-    ? new Intl.DateTimeFormat("fr-FR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(now)
-    : "—:—";
-  const formattedDate = now
-    ? new Intl.DateTimeFormat("fr-FR", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }).format(now)
-    : "";
-  const displayName = userName || "Utilisateur";
-  const canUseKeypad = credentialStatus === "none"
-    ? credentialMode === "pin"
-    : credential?.mode === "pin";
+  const login = (e: React.FormEvent) => {
+    e.preventDefault();
+    const realPass = (localStorage.getItem("megasoft_auth_pass") || "1234").trim();
+    if (pwd.trim() === realPass) {
+      setLocked(false);
+      setPwd("");
+      setMsg("");
+    } else {
+      setMsg("Mot de passe incorrect (par défaut : 1234)");
+      setPwd("");
+    }
+  };
+
+  const reset = (e: React.FormEvent) => {
+    e.preventDefault();
+    const sec = (localStorage.getItem("megasoft_auth_secret") || "megasoft").trim().toLowerCase();
+    if (rec.trim().toLowerCase() === sec && newPwd.trim().length >= 3) {
+      localStorage.setItem("megasoft_auth_pass", newPwd.trim());
+      setMsg("Mot de passe modifié !");
+      setForgot(false);
+      setRec("");
+      setNewPwd("");
+    } else {
+      setMsg("Mot secret incorrect (par défaut : megasoft)");
+    }
+  };
 
   return (
-    <section
-      aria-label="Écran de verrouillage"
-      aria-modal="true"
-      className={`lock-screen${isUnlocking ? " is-unlocking" : ""}`}
-      role="dialog"
-      style={{ backgroundImage }}
+    <div
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-between py-12 px-6 bg-cover bg-center text-white select-none"
+      style={{ backgroundImage: `url('${bgUrl}')` }}
     >
-      <div className="lock-screen-orb lock-screen-orb-one" />
-      <div className="lock-screen-orb lock-screen-orb-two" />
-      <div className="lock-screen-top">
-        <MegasoftLogo />
-        <span className="lock-screen-local"><ShieldCheck size={14} /> Session locale</span>
+      <div className="fixed inset-0 bg-black/35 backdrop-blur-md" />
+
+      {/* Grande Horloge en haut */}
+      <div className="relative z-10 text-center mt-4">
+        <div className="text-7xl sm:text-8xl font-semibold tracking-tight drop-shadow-xl">{time}</div>
+        <div className="text-lg font-normal capitalize mt-1 drop-shadow">{dateStr}</div>
       </div>
 
-      <div className="lock-screen-content">
-        <div className="lock-screen-clock" aria-label={`Il est ${formattedTime}`}>
-          {formattedTime}
+      {/* Connexion directe au centre (1 seul mot de passe) */}
+      <div className="relative z-10 w-full max-w-xs text-center space-y-3 my-auto">
+        <div className="w-24 h-24 mx-auto rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-xl">
+          <svg className="w-12 h-12 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+          </svg>
         </div>
-        <p className="lock-screen-date">{formattedDate}</p>
 
-        <div className="lock-screen-card">
-          <div className="lock-screen-avatar" aria-hidden="true">
-            {displayName.trim().charAt(0).toLocaleUpperCase("fr-FR") || "U"}
-          </div>
-          <h1>{isSettingUp ? "Bienvenue dans Megasoft" : displayName}</h1>
-          <p className="lock-screen-subtitle">
-            {isSettingUp
-              ? "Personnalisez votre session et choisissez un code."
-              : credentialStatus === "none"
-                ? "Votre session est prête."
-                : "Déverrouillez votre session pour continuer."}
-          </p>
+        <h2 className="text-xl font-medium drop-shadow">{user}</h2>
 
-          {credentialStatus === "loading" ? (
-            <p className="lock-screen-loading" role="status">Préparation de votre session…</p>
-          ) : isSettingUp ? (
-            <form className="lock-screen-form" onSubmit={submitCredential}>
-              <label className="lock-screen-label" htmlFor="lock-screen-name">
-                Nom d’utilisateur
-              </label>
+        {!forgot ? (
+          <form onSubmit={login} className="space-y-2.5">
+            <div className="flex items-center bg-white text-black shadow-xl overflow-hidden h-9">
               <input
-                autoComplete="name"
-                className="lock-screen-input"
-                id="lock-screen-name"
-                maxLength={32}
-                onChange={(event) => setSetupName(event.target.value)}
-                placeholder="Votre nom"
-                value={setupName ?? userName}
-              />
-              <div aria-label="Type de code" className="lock-screen-mode" role="group">
-                <button
-                  aria-pressed={credentialMode === "pin"}
-                  className={credentialMode === "pin" ? "selected" : ""}
-                  onClick={() => { setCredentialMode("pin"); setCredentialInput(""); setError(""); }}
-                  type="button"
-                >
-                  Code PIN
-                </button>
-                <button
-                  aria-pressed={credentialMode === "password"}
-                  className={credentialMode === "password" ? "selected" : ""}
-                  onClick={() => { setCredentialMode("password"); setCredentialInput(""); setError(""); }}
-                  type="button"
-                >
-                  Mot de passe
-                </button>
-              </div>
-              <label className="lock-screen-label" htmlFor="lock-screen-code">
-                {credentialMode === "pin" ? "Choisissez votre PIN à 4 chiffres" : "Choisissez votre mot de passe"}
-              </label>
-              <input
-                autoComplete="new-password"
-                className="lock-screen-input"
-                id="lock-screen-code"
-                inputMode={credentialMode === "pin" ? "numeric" : "text"}
-                maxLength={credentialMode === "pin" ? 4 : 128}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setCredentialInput(credentialMode === "pin" ? value.replace(/\D/g, "").slice(0, 4) : value);
-                  setError("");
-                }}
-                placeholder={credentialMode === "pin" ? "••••" : "6 caractères minimum"}
                 type="password"
-                value={credentialInput}
+                value={pwd}
+                onChange={(e) => { setPwd(e.target.value); setMsg(""); }}
+                placeholder="Mot de passe"
+                autoFocus
+                className="flex-1 h-full px-3 text-xs text-black placeholder-gray-500 focus:outline-none"
               />
-              {canUseKeypad && <NumericKeypad onDigit={appendDigit} onDelete={() => setCredentialInput((value) => value.slice(0, -1))} />}
-              {error && <p className="lock-screen-error" role="alert">{error}</p>}
-              <button className="lock-screen-submit" type="submit">
-                Configurer et démarrer <ArrowRight size={17} />
+              <button type="submit" className="w-9 h-9 bg-gray-200 hover:bg-gray-300 text-black font-bold border-l border-gray-300">
+                →
               </button>
-              <button className="lock-screen-text-button" onClick={() => setIsSettingUp(false)} type="button">
-                Annuler
-              </button>
-            </form>
-          ) : credentialStatus === "ready" ? (
-            <form className="lock-screen-form" onSubmit={submitCredential}>
-              <label className="sr-only" htmlFor="lock-screen-unlock-code">
-                {credential?.mode === "pin" ? "Code PIN" : "Mot de passe"}
-              </label>
-              <input
-                autoComplete="current-password"
-                className="lock-screen-input lock-screen-unlock-input"
-                id="lock-screen-unlock-code"
-                inputMode={credential?.mode === "pin" ? "numeric" : "text"}
-                maxLength={credential?.mode === "pin" ? 4 : 128}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setCredentialInput(credential?.mode === "pin" ? value.replace(/\D/g, "").slice(0, 4) : value);
-                  setError("");
-                }}
-                placeholder={credential?.mode === "pin" ? "Entrez votre code PIN" : "Entrez votre mot de passe"}
-                type="password"
-                value={credentialInput}
-              />
-              {canUseKeypad && <NumericKeypad onDigit={appendDigit} onDelete={() => setCredentialInput((value) => value.slice(0, -1))} />}
-              {error && <p className="lock-screen-error" role="alert">{error}</p>}
-              <button className="lock-screen-submit" type="submit">
-                Déverrouiller <ArrowRight size={17} />
-              </button>
-            </form>
-          ) : credentialStatus === "none" ? (
-            <div className="lock-screen-actions">
-              <button className="lock-screen-submit" onClick={() => { setIsSettingUp(true); setError(""); }} type="button">
-                <LockKeyhole size={17} /> Configurer mon code
-              </button>
-              <button className="lock-screen-text-button" onClick={enterWithoutCredential} type="button">
-                Entrer sans mot de passe
-              </button>
-              {error && <p className="lock-screen-error" role="alert">{error}</p>}
             </div>
-          ) : (
-            <p className="lock-screen-error" role="alert">
-              {error || "Le verrouillage ne peut pas être vérifié."}
-            </p>
-          )}
-        </div>
+            {msg && <p className="text-xs text-red-300 font-semibold drop-shadow">{msg}</p>}
+            <button type="button" onClick={() => { setForgot(true); setMsg(""); }} className="text-xs text-white/85 hover:underline drop-shadow">
+              Mot de passe oublié ?
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={reset} className="space-y-2 text-left">
+            <input value={rec} onChange={(e) => setRec(e.target.value)} placeholder="Mot secret (megasoft)" className="w-full h-9 px-3 bg-white text-black text-xs focus:outline-none" />
+            <input type="password" value={newPwd} onChange={(e) => setNewPwd(e.target.value)} placeholder="Nouveau mot de passe" className="w-full h-9 px-3 bg-white text-black text-xs focus:outline-none" />
+            {msg && <p className="text-xs text-red-300 text-center">{msg}</p>}
+            <button type="submit" className="w-full h-9 bg-blue-600 text-white text-xs font-bold">Valider</button>
+            <button type="button" onClick={() => setForgot(false)} className="w-full text-center text-xs text-white/80 pt-1">Annuler</button>
+          </form>
+        )}
       </div>
-      <p className="lock-screen-footnote">Le code est conservé sur cet appareil.</p>
-      {dailyLandscape && onNextLandscape && (
-        <aside aria-label="Paysage du jour" className="daily-wallpaper-badge lock-screen-wallpaper-badge">
-          <span><MapPin size={14} /> {dailyLandscape.place}, {dailyLandscape.country}</span>
-          <button onClick={onNextLandscape} type="button"><RotateCw size={13} /> Changer de paysage</button>
-        </aside>
-      )}
-    </section>
-  );
-}
 
-function NumericKeypad({
-  onDigit,
-  onDelete,
-}: {
-  onDigit: (digit: string) => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div aria-label="Clavier numérique" className="lock-screen-keypad">
-      {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
-        <button key={digit} onClick={() => onDigit(digit)} type="button">{digit}</button>
-      ))}
-      <span />
-      <button onClick={() => onDigit("0")} type="button">0</button>
-      <button aria-label="Effacer le dernier chiffre" onClick={onDelete} type="button"><Delete size={17} /></button>
+      <div className="relative z-10 h-4" />
     </div>
   );
 }
