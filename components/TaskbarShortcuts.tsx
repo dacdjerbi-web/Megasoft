@@ -1,4 +1,5 @@
 "use client";
+import DraggableDesktop from "./DraggableDesktop";
 import SystemMonitorApp from "./SystemMonitorApp";
 import MediaPlayerApp from "./MediaPlayerApp";
 import TerminalApp from "./TerminalApp";
@@ -61,6 +62,7 @@ export default function TaskbarShortcuts() {
 
   return (
     <>
+      <DraggableDesktop />
       {paintOpen && (
         <div className="fixed inset-x-4 top-4 bottom-16 z-50 flex flex-col bg-[#C0C0C0] border-2 border-white shadow-2xl overflow-hidden">
           <div className="h-9 px-3 flex items-center justify-between bg-[#000080] text-white text-xs font-bold">
